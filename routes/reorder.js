@@ -1,20 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { roleCheck } = require('../middleware/storeDb');
-const nodemailer = require('nodemailer');
-
-function createTransporter() {
-    return nodemailer.createTransport({
-        host: 'smtp.gmail.com',
-        port: 587,
-        secure: false,
-        requireTLS: true,
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-        tls: { rejectUnauthorized: false }
-    });
-}
+const { sendEmail } = require('../utils/mailer');
 
 // POST /api/reorder - Send reorder email to supplier
 router.post('/', roleCheck('manager', 'admin', 'owner'), async (req, res) => {
@@ -62,15 +49,13 @@ ${req.user?.storeName || 'InveXa sTacK'} Inventory System
         });
 
         try {
-            const transporter = createTransporter();
             const mailOptions = {
-                from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
                 to: supplier.email,
                 subject: emailSubject,
                 text: emailBody
             };
             if (process.env.MANAGER_EMAIL) mailOptions.cc = process.env.MANAGER_EMAIL;
-            await transporter.sendMail(mailOptions);
+            await sendEmail(mailOptions);
 
             reorderLog.emailStatus = 'sent';
             await reorderLog.save();

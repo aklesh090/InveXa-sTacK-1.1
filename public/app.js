@@ -1828,6 +1828,34 @@ class GroceryInventorySystem {
     }
 
     // â"€â"€ Gemini AI Business Strategy â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
+    async callGemini(apiKey, prompt, { temperature = 0.7, maxOutputTokens = 2048 } = {}) {
+        const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+        let lastError = null;
+
+        for (const model of models) {
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: { temperature, maxOutputTokens }
+                })
+            });
+
+            const data = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                return data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response generated.';
+            }
+
+            const msg = data.error?.message || `API error ${resp.status}`;
+            lastError = new Error(msg);
+            const isModelIssue = resp.status === 404 || /no longer available|not found|not supported/i.test(msg);
+            if (!isModelIssue) throw lastError;
+        }
+
+        throw lastError || new Error('Gemini API request failed.');
+    }
+
     async generateAIStrategy() {
         const keyInput = document.getElementById('geminiApiKey');
         const output = document.getElementById('aiStrategyOutput');
@@ -1891,14 +1919,7 @@ Generate a business strategy with these sections:
 
 Use the actual product names. Be specific and concise for a small retail owner.`;
 
-            const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + apiKey, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 2048 } })
-            });
-            if (!resp.ok) { const e = await resp.json(); throw new Error(e.error?.message || 'API error ' + resp.status); }
-            const data = await resp.json();
-            const text = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response generated.';
+            const text = await this.callGemini(apiKey, prompt, { temperature: 0.7, maxOutputTokens: 2048 });
 
             // ── Section config: icon, accent color, title keyword match ──
             const sectionMeta = [
@@ -3901,7 +3922,7 @@ Use the actual product names. Be specific and concise for a small retail owner.`
             const aiCard = document.createElement('div');
             aiCard.className = 'alert-item';
             aiCard.style.cssText = 'border-left-color:#4285F4;';
-            aiCard.innerHTML = `<div class="alert-content"><h4><i class="fas fa-robot" style="color:#4285F4;margin-right:6px;"></i>AI Forecast Commentary <small style="font-weight:400;color:var(--color-text-secondary);">(Gemini 2.5)</small></h4><p id="aiPredictionText"><i class="fas fa-spinner fa-spin"></i> Generating AI analysis...</p></div>`;
+            aiCard.innerHTML = `<div class="alert-content"><h4><i class="fas fa-robot" style="color:#4285F4;margin-right:6px;"></i>AI Forecast Commentary <small style="font-weight:400;color:var(--color-text-secondary);">(Gemini AI)</small></h4><p id="aiPredictionText"><i class="fas fa-spinner fa-spin"></i> Generating AI analysis...</p></div>`;
             insightsDiv.appendChild(aiCard);
             const ts2 = this.realSalesTimeSeries || [];
             const last30Rev2 = ts2.slice(-30).reduce((s, d) => s + d.totalSales, 0);
@@ -3913,10 +3934,9 @@ Use the actual product names. Be specific and concise for a small retail owner.`
             const top5 = (this.products || []).sort((a, b) => (b.sellingPrice * (b.salesVelocity || 0)) - (a.sellingPrice * (a.salesVelocity || 0))).slice(0, 5);
             const risks = (this.products || []).filter(p => (p.salesVelocity || 0) > 0 && p.currentStock / (p.salesVelocity || 1) <= 7).slice(0, 4);
             const prompt = `You are a retail forecast analyst. Give 4 concise bullet points on the ${period}-day ${type} outlook for a small Indian retail store.\nKey data — Model: ${model}, Daily avg rev: Rs.${dailyAvg2.toFixed(0)}, Last 30d: Rs.${last30Rev2.toFixed(0)}, WoW trend: ${wkTrend}%, Sales records: ${this._realSaleCount || 0}, Top products: ${top5.map(p => p.name).join(', ')}, Stockout risks: ${risks.length > 0 ? risks.map(p => p.name).join(', ') : 'None'}.\nBullets must cover: (1) ${period}-day revenue forecast, (2) biggest risk, (3) one action to take this week, (4) forecast confidence. Use - bullet format, be brief.`;
-            fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + aiKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, maxOutputTokens: 400 } }) })
-                .then(r => r.json()).then(data => {
-                    const txt = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response.';
-                    const html = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/^[-"¢]\s?(.+)$/gm, '<li style="margin:5px 0;">$1</li>').replace(/\n/g, '');
+            this.callGemini(aiKey, prompt, { temperature: 0.6, maxOutputTokens: 400 })
+                .then(txt => {
+                    const html = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/^[-•]\s?(.+)$/gm, '<li style="margin:5px 0;">$1</li>').replace(/\n/g, '');
                     const el = document.getElementById('aiPredictionText');
                     if (el) el.innerHTML = `<ul style="margin:4px 0;padding-left:16px;">${html}</ul>`;
                 }).catch(err => {
@@ -4472,7 +4492,7 @@ Use the actual product names. Be specific and concise for a small retail owner.`
                         ${lowMarginProducts.map(p => `
                             <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--color-border);">
                                 <strong>${p.name}</strong>
-                                <span style="color:#8b5cf6;">${p.margin.toFixed(1)}% Ã¢" ’ suggest ₹${p.suggestedPrice}</span>
+                                <span style="color:#8b5cf6;">${p.margin.toFixed(1)}% &rarr; suggest ₹${p.suggestedPrice}</span>
                             </div>
                         `).join('')}
                     </div>

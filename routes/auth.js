@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
-const nodemailer = require('nodemailer');
 const User = require('../models/User');
 const Store = require('../models/Store');
+const { createTransporter, sendEmail } = require('../utils/mailer');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'invexa-stack-secret-2026';
 
@@ -26,50 +26,54 @@ function getInviteCodeForRole(store, role) {
     return mapping[role] || null;
 }
 
-// ─── Email Transporter ─────────────────────────────────────────────────────────
-const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 587,
-    secure: false,
-    requireTLS: true,
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
-    }
-});
+function buildOTPEmailHtml({ heading, introHtml, otp }) {
+    return `
+        <div style="font-family:'Segoe UI',Tahoma,sans-serif;max-width:480px;margin:auto;background:#0a0a0f;color:#f0ece4;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);">
+            <div style="background:linear-gradient(135deg,#c9956b,#e0b088);padding:24px 32px;text-align:center;">
+                <h1 style="margin:0;color:#0a0a0f;font-size:1.5rem;">InveXa sTacK</h1>
+                <p style="margin:4px 0 0;color:rgba(0,0,0,0.6);font-size:0.85rem;">Grocery Inventory Management</p>
+            </div>
+            <div style="padding:32px;">
+                <h2 style="margin:0 0 8px;font-size:1.2rem;">${heading}</h2>
+                <p style="color:rgba(240,236,228,0.6);font-size:0.9rem;margin:0 0 24px;">
+                    ${introHtml}
+                </p>
+                <div style="background:rgba(255,255,255,0.06);border:2px solid #c9956b;border-radius:12px;padding:20px;text-align:center;margin-bottom:24px;">
+                    <span style="font-size:2.2rem;font-weight:800;letter-spacing:8px;color:#e0b088;">${otp}</span>
+                </div>
+                <p style="color:rgba(240,236,228,0.4);font-size:0.8rem;margin:0;text-align:center;">
+                    This code expires in <strong>10 minutes</strong>. Do not share it with anyone.
+                </p>
+            </div>
+            <div style="padding:16px 32px;border-top:1px solid rgba(255,255,255,0.06);text-align:center;">
+                <p style="margin:0;font-size:0.72rem;color:rgba(240,236,228,0.3);">&copy; 2026 InveXa sTacK. All rights reserved.</p>
+            </div>
+        </div>
+    `;
+}
 
 async function sendOTPEmail(email, otp, storeName) {
-    const mailOptions = {
-        from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
+    await sendEmail({
         to: email,
         subject: `InveXa sTacK — Your Verification Code: ${otp}`,
-        html: `
-            <div style="font-family:'Segoe UI',Tahoma,sans-serif;max-width:480px;margin:auto;background:#0a0a0f;color:#f0ece4;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);">
-                <div style="background:linear-gradient(135deg,#c9956b,#e0b088);padding:24px 32px;text-align:center;">
-                    <h1 style="margin:0;color:#0a0a0f;font-size:1.5rem;">InveXa sTacK</h1>
-                    <p style="margin:4px 0 0;color:rgba(0,0,0,0.6);font-size:0.85rem;">Grocery Inventory Management</p>
-                </div>
-                <div style="padding:32px;">
-                    <h2 style="margin:0 0 8px;font-size:1.2rem;">Email Verification</h2>
-                    <p style="color:rgba(240,236,228,0.6);font-size:0.9rem;margin:0 0 24px;">
-                        ${storeName ? `Welcome to <strong>${storeName}</strong>! ` : ''}Use the code below to verify your email:
-                    </p>
-                    <div style="background:rgba(255,255,255,0.06);border:2px solid #c9956b;border-radius:12px;padding:20px;text-align:center;margin-bottom:24px;">
-                        <span style="font-size:2.2rem;font-weight:800;letter-spacing:8px;color:#e0b088;">${otp}</span>
-                    </div>
-                    <p style="color:rgba(240,236,228,0.4);font-size:0.8rem;margin:0;text-align:center;">
-                        This code expires in <strong>10 minutes</strong>. Do not share it with anyone.
-                    </p>
-                </div>
-                <div style="padding:16px 32px;border-top:1px solid rgba(255,255,255,0.06);text-align:center;">
-                    <p style="margin:0;font-size:0.72rem;color:rgba(240,236,228,0.3);">&copy; 2026 InveXa sTacK. All rights reserved.</p>
-                </div>
-            </div>
-        `
-    };
-    await transporter.sendMail(mailOptions);
+        html: buildOTPEmailHtml({
+            heading: 'Email Verification',
+            introHtml: `${storeName ? `Welcome to <strong>${storeName}</strong>! ` : ''}Use the code below to verify your email:`,
+            otp
+        })
+    });
+}
+
+async function sendPasswordResetEmail(email, otp, fullName) {
+    await sendEmail({
+        to: email,
+        subject: `InveXa sTacK — Password Reset Code: ${otp}`,
+        html: buildOTPEmailHtml({
+            heading: 'Password Reset',
+            introHtml: `${fullName ? `Hi <strong>${fullName}</strong>, ` : ''}Use the code below to reset your InveXa sTacK password. If you didn't request this, you can safely ignore this email.`,
+            otp
+        })
+    });
 }
 
 // ─── POST /api/auth/register ── Create store + owner ────────────────────────────
@@ -119,16 +123,23 @@ router.post('/register', async (req, res) => {
         await user.save();
 
         // Send OTP email
+        let emailSent = true;
+        let emailError = null;
         try {
-            await sendOTPEmail(email, otp, storeName);
+            await sendOTPEmail(user.email, otp, storeName);
         } catch (emailErr) {
+            emailSent = false;
+            emailError = emailErr.message;
             console.error('Email send error:', emailErr.message);
-            // Don't block registration if email fails — user can resend
         }
 
         res.status(201).json({
             success: true,
-            message: 'Store created! Check your email for the verification code.',
+            emailSent,
+            emailError,
+            message: emailSent
+                ? 'Store created! Check your email for the verification code.'
+                : `Store created, but verification email failed to send: ${emailError}`,
             email: user.email,
             storeCode,
             storeName,
@@ -254,10 +265,22 @@ router.post('/login', async (req, res) => {
             const otp = user.generateOTP();
             await user.save();
             const store = await Store.findOne({ storeCode: user.storeCode });
-            try { await sendOTPEmail(email, otp, store?.storeName); } catch(e) {}
+            let emailSent = true;
+            let emailError = null;
+            try {
+                await sendOTPEmail(user.email, otp, store?.storeName);
+            } catch (emailErr) {
+                emailSent = false;
+                emailError = emailErr.message;
+                console.error('Email send error:', emailErr.message);
+            }
             return res.status(403).json({
-                error: 'Email not verified. A new verification code has been sent to your email.',
+                error: emailSent
+                    ? 'Email not verified. A new verification code has been sent to your email.'
+                    : `Email not verified, and sending the code failed: ${emailError}`,
                 requiresVerification: true,
+                emailSent,
+                emailError,
                 email: user.email
             });
         }
@@ -299,6 +322,82 @@ router.post('/login', async (req, res) => {
     }
 });
 
+// ─── POST /api/auth/forgot-password ── Send reset OTP to email ─────────────────
+router.post('/forgot-password', async (req, res) => {
+    try {
+        const email = req.body.email?.trim().toLowerCase();
+        if (!email) {
+            return res.status(400).json({ error: 'Email is required' });
+        }
+
+        const user = await User.findOne({ email });
+        if (!user) {
+            return res.status(404).json({ error: 'No account found with this email address' });
+        }
+
+        const otp = user.generateResetOTP();
+        await user.save();
+
+        try {
+            await sendPasswordResetEmail(user.email, otp, user.fullName);
+        } catch (emailErr) {
+            user.resetPasswordOTP = null;
+            user.resetPasswordExpiry = null;
+            await user.save();
+            return res.status(500).json({ error: 'Failed to send reset email: ' + emailErr.message });
+        }
+
+        res.json({
+            success: true,
+            message: 'Password reset code sent to your email.',
+            email: user.email
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ─── POST /api/auth/reset-password ── Verify OTP and set new password ──────────
+router.post('/reset-password', async (req, res) => {
+    try {
+        const email = req.body.email?.trim().toLowerCase();
+        const otp = req.body.otp?.toString().trim();
+        const newPassword = req.body.newPassword;
+
+        if (!email || !otp || !newPassword) {
+            return res.status(400).json({ error: 'Email, reset code, and new password are required' });
+        }
+        if (newPassword.length < 6) {
+            return res.status(400).json({ error: 'Password must be at least 6 characters' });
+        }
+
+        const user = await User.findOne({ email });
+        if (!user) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+
+        if (!user.verifyResetOTP(otp)) {
+            return res.status(400).json({ error: 'Invalid or expired reset code. Please request a new one.' });
+        }
+
+        user.password = newPassword;
+        user.resetPasswordOTP = null;
+        user.resetPasswordExpiry = null;
+        // Receiving the reset OTP proves ownership of the email address
+        user.isEmailVerified = true;
+        user.emailOTP = null;
+        user.otpExpiry = null;
+        await user.save();
+
+        res.json({
+            success: true,
+            message: 'Password reset successfully! You can now sign in with your new password.'
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // ─── POST /api/auth/invite ── Invite a user to the store ───────────────────────
 router.post('/invite', async (req, res) => {
     try {
@@ -329,7 +428,6 @@ router.post('/invite', async (req, res) => {
         }
 
         const inviteMailOptions = {
-            from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
             to: email,
             subject: `You're invited to join ${store.storeName} on InveXa sTacK`,
             html: `
@@ -354,7 +452,7 @@ router.post('/invite', async (req, res) => {
                 </div>
             `
         };
-        await transporter.sendMail(inviteMailOptions);
+        await sendEmail(inviteMailOptions);
 
         res.json({ success: true, message: `Invite sent to ${email}` });
     } catch (err) {
@@ -408,15 +506,23 @@ router.post('/join', async (req, res) => {
         await user.save();
 
         // Send OTP email
+        let emailSent = true;
+        let emailError = null;
         try {
-            await sendOTPEmail(email, otp, store.storeName);
-        } catch(e) {
-            console.error('Email send error:', e.message);
+            await sendOTPEmail(user.email, otp, store.storeName);
+        } catch (emailErr) {
+            emailSent = false;
+            emailError = emailErr.message;
+            console.error('Email send error:', emailErr.message);
         }
 
         res.status(201).json({
             success: true,
-            message: `Joined ${store.storeName}! Check your email for the verification code.`,
+            emailSent,
+            emailError,
+            message: emailSent
+                ? `Joined ${store.storeName}! Check your email for the verification code.`
+                : `Joined ${store.storeName}, but verification email failed to send: ${emailError}`,
             email: user.email,
             storeName: store.storeName,
             requiresVerification: true
@@ -492,39 +598,28 @@ router.get('/store-users', async (req, res) => {
     }
 });
 
-// ─── GET /api/auth/test-email ── Diagnostic Endpoint for Render ──────────────
+// ─── GET /api/auth/test-email ── Diagnostic Endpoint ─────────────────────────
 router.get('/test-email', async (req, res) => {
     try {
-        const testTransporter = nodemailer.createTransport({
-            host: 'smtp.gmail.com',
-            port: 587,
-            secure: false,
-            requireTLS: true,
-            connectionTimeout: 10000,
-            auth: {
-                user: process.env.EMAIL_USER,
-                pass: process.env.EMAIL_PASS
-            }
-        });
-
-        // Test the connection immediately
+        const testTransporter = createTransporter();
         await testTransporter.verify();
 
-        res.json({ 
-            success: true, 
-            message: 'Email transporter connected successfully on Render!',
+        res.json({
+            success: true,
+            message: 'Email transporter connected successfully!',
             config: {
                 userCheck: process.env.EMAIL_USER ? 'Found' : 'MISSING',
                 passCheck: process.env.EMAIL_PASS ? 'Found' : 'MISSING'
             }
         });
     } catch (err) {
-        res.status(500).json({ 
-            success: false, 
+        res.status(500).json({
+            success: false,
             error: 'Transporter failed to connect.',
             details: err.message,
             config: {
-                userCheck: process.env.EMAIL_USER ? 'Found' : 'MISSING'
+                userCheck: process.env.EMAIL_USER ? 'Found' : 'MISSING',
+                passCheck: process.env.EMAIL_PASS ? 'Found' : 'MISSING'
             }
         });
     }

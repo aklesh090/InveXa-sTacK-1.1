@@ -3,21 +3,9 @@ const router = express.Router();
 const https = require('https');
 const http = require('http');
 const { roleCheck } = require('../middleware/storeDb');
-const nodemailer = require('nodemailer');
+const { sendEmail } = require('../utils/mailer');
 
 // ─── Helper: Send reorder confirmation email ────────────────────────────────
-function createTransporter() {
-    return nodemailer.createTransport({
-        host: 'smtp.gmail.com',
-        port: 587,
-        secure: false,
-        requireTLS: true,
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-        tls: { rejectUnauthorized: false }
-    });
-}
 
 async function sendReorderEmail({ supplier, product, reorderQty, notes, storeName }) {
     const emailSubject = `Reorder Request – InveXa sTacK (${storeName || 'InveXa sTacK'})`;
@@ -45,15 +33,13 @@ Regards,
 ${storeName || 'InveXa sTacK'} — Automated Inventory System
     `.trim();
 
-    const transporter = createTransporter();
     const mailOptions = {
-        from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
         to: supplier.email,
         subject: emailSubject,
         text: emailBody
     };
     if (process.env.MANAGER_EMAIL) mailOptions.cc = process.env.MANAGER_EMAIL;
-    await transporter.sendMail(mailOptions);
+    await sendEmail(mailOptions);
     return emailBody;
 }
 

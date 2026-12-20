@@ -43,6 +43,14 @@ const userSchema = new mongoose.Schema({
         type: Date,
         default: null
     },
+    resetPasswordOTP: {
+        type: String,
+        default: null
+    },
+    resetPasswordExpiry: {
+        type: Date,
+        default: null
+    },
     lastLogin: {
         type: Date
     }
@@ -62,19 +70,43 @@ userSchema.methods.comparePassword = async function (candidatePassword) {
     return bcrypt.compare(candidatePassword, this.password);
 };
 
+function createOTPCode() {
+    return {
+        code: Math.floor(100000 + Math.random() * 900000).toString(),
+        expiry: new Date(Date.now() + 10 * 60 * 1000) // 10 minutes
+    };
+}
+
+function isValidOTP(storedOtp, storedExpiry, candidateOtp) {
+    if (!storedOtp || !storedExpiry || !candidateOtp) return false;
+    if (new Date() > storedExpiry) return false;
+    return storedOtp === String(candidateOtp).trim();
+}
+
 // Generate 6-digit OTP
 userSchema.methods.generateOTP = function () {
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    this.emailOTP = otp;
-    this.otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-    return otp;
+    const { code, expiry } = createOTPCode();
+    this.emailOTP = code;
+    this.otpExpiry = expiry;
+    return code;
 };
 
 // Verify OTP
 userSchema.methods.verifyOTP = function (otp) {
-    if (!this.emailOTP || !this.otpExpiry) return false;
-    if (new Date() > this.otpExpiry) return false;
-    return this.emailOTP === otp;
+    return isValidOTP(this.emailOTP, this.otpExpiry, otp);
+};
+
+// Generate 6-digit password reset OTP
+userSchema.methods.generateResetOTP = function () {
+    const { code, expiry } = createOTPCode();
+    this.resetPasswordOTP = code;
+    this.resetPasswordExpiry = expiry;
+    return code;
+};
+
+// Verify password reset OTP
+userSchema.methods.verifyResetOTP = function (otp) {
+    return isValidOTP(this.resetPasswordOTP, this.resetPasswordExpiry, otp);
 };
 
 module.exports = mongoose.model('User', userSchema);

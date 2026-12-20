@@ -143,6 +143,9 @@
                                 <i class="fas fa-eye"></i>
                             </button>
                         </div>
+                        <div style="display:flex;justify-content:flex-end;margin:-4px 0 2px;">
+                            <a onclick="openForgotPassword()" style="font-size:0.82rem;color:var(--accent-gold-light);cursor:pointer;text-decoration:none;font-weight:500;">Forgot password?</a>
+                        </div>
                         <button type="submit" class="btn-auth" id="loginBtn">
                             <span class="btn-text">Sign In</span>
                             <span class="btn-loader" style="display:none;"><i class="fas fa-spinner fa-spin"></i></span>
@@ -267,6 +270,74 @@
                     </div>
                 </div>
 
+                <!-- === FORGOT PASSWORD VIEW === -->
+                <div id="forgotPasswordView" class="auth-view">
+                    <div class="auth-header">
+                        <h2><i class="fas fa-key" style="color:var(--accent-gold);margin-right:8px;font-size:1.3rem;"></i>Forgot Password</h2>
+                        <p>Enter your account email and we'll send a 6-digit reset code</p>
+                    </div>
+                    <form id="forgotPasswordForm" class="auth-form">
+                        <div class="input-group">
+                            <div class="input-icon"><i class="fas fa-envelope"></i></div>
+                            <input type="email" id="forgotEmail" placeholder="Email address" required autocomplete="email">
+                        </div>
+                        <button type="submit" class="btn-auth" id="forgotBtn">
+                            <span class="btn-text">Send Reset Code</span>
+                            <span class="btn-loader" style="display:none;"><i class="fas fa-spinner fa-spin"></i></span>
+                            <i class="fas fa-paper-plane btn-arrow"></i>
+                        </button>
+                        <div id="forgotError" class="auth-error" style="display:none;"></div>
+                    </form>
+                    <div class="auth-switch">
+                        <p><a onclick="switchView('login')"><i class="fas fa-arrow-left"></i> Back to Sign In</a></p>
+                    </div>
+                </div>
+
+                <!-- === RESET PASSWORD VIEW === -->
+                <div id="resetPasswordView" class="auth-view">
+                    <div class="auth-header">
+                        <h2>Reset Password</h2>
+                        <p>Enter the 6-digit code sent to <strong id="resetEmailDisplay"></strong></p>
+                    </div>
+                    <form id="resetPasswordForm" class="auth-form">
+                        <div class="otp-inputs" id="resetOtpInputs" style="margin:8px 0;">
+                            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" required>
+                            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" required>
+                            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" required>
+                            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" required>
+                            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" required>
+                            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" required>
+                        </div>
+                        <div class="input-group">
+                            <div class="input-icon"><i class="fas fa-lock"></i></div>
+                            <input type="password" id="resetNewPassword" placeholder="New password (min 6 chars)" required minlength="6" autocomplete="new-password">
+                            <button type="button" class="toggle-password" onclick="togglePassword('resetNewPassword', this)">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                        <div class="input-group">
+                            <div class="input-icon"><i class="fas fa-lock"></i></div>
+                            <input type="password" id="resetConfirmPassword" placeholder="Confirm new password" required minlength="6" autocomplete="new-password">
+                            <button type="button" class="toggle-password" onclick="togglePassword('resetConfirmPassword', this)">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                        <button type="submit" class="btn-auth btn-register" id="resetBtn">
+                            <span class="btn-text">Reset Password</span>
+                            <span class="btn-loader" style="display:none;"><i class="fas fa-spinner fa-spin"></i></span>
+                            <i class="fas fa-check-circle btn-arrow"></i>
+                        </button>
+                        <div id="resetError" class="auth-error" style="display:none;"></div>
+                        <div id="resetSuccess" class="auth-success" style="display:none;"></div>
+                    </form>
+                    <div class="resend-link">
+                        <p>Didn't get the code? <a onclick="resendResetOTP()">Resend Code</a></p>
+                    </div>
+                    <div class="auth-switch" style="margin-top:12px;">
+                        <p><a onclick="switchView('login')"><i class="fas fa-arrow-left"></i> Back to Sign In</a></p>
+                    </div>
+                </div>
+
             </div>
         </div>
     </div>
@@ -274,6 +345,20 @@
     <script>
         const API_BASE = window.location.origin + '/api';
         let pendingEmail = '';
+        let resetEmail = '';
+
+        // Support direct deep-link ?view=forgotPassword or ?view=otp&email=...
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlView = urlParams.get('view');
+        if (urlView === 'forgotPassword') {
+            switchView('forgotPassword');
+        } else if (urlView === 'otp' && urlParams.get('email')) {
+            openOtpView({
+                email: urlParams.get('email'),
+                emailSent: !urlParams.get('emailError'),
+                emailError: urlParams.get('emailError') || null
+            });
+        }
 
         // Check if already logged in
         const token = localStorage.getItem('invexa_token');
@@ -312,22 +397,47 @@
         function showError(el, msg) { el.textContent = msg; el.style.display = 'block'; }
 
         // OTP auto-focus
-        document.querySelectorAll('#otpInputs input').forEach((input, i, inputs) => {
-            input.addEventListener('input', () => {
-                if (input.value && i < inputs.length - 1) inputs[i + 1].focus();
+        function wireOtpInputs(containerSelector) {
+            document.querySelectorAll(`${containerSelector} input`).forEach((input, i, inputs) => {
+                input.addEventListener('input', () => {
+                    if (input.value && i < inputs.length - 1) inputs[i + 1].focus();
+                });
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Backspace' && !input.value && i > 0) inputs[i - 1].focus();
+                });
+                input.addEventListener('paste', (e) => {
+                    e.preventDefault();
+                    const paste = (e.clipboardData || window.clipboardData).getData('text').trim();
+                    if (/^\d{6}$/.test(paste)) {
+                        inputs.forEach((inp, idx) => { inp.value = paste[idx]; });
+                        inputs[5].focus();
+                    }
+                });
             });
-            input.addEventListener('keydown', (e) => {
-                if (e.key === 'Backspace' && !input.value && i > 0) inputs[i - 1].focus();
-            });
-            input.addEventListener('paste', (e) => {
-                e.preventDefault();
-                const paste = (e.clipboardData || window.clipboardData).getData('text').trim();
-                if (/^\d{6}$/.test(paste)) {
-                    inputs.forEach((inp, idx) => { inp.value = paste[idx]; });
-                    inputs[5].focus();
-                }
-            });
-        });
+        }
+        wireOtpInputs('#otpInputs');
+        wireOtpInputs('#resetOtpInputs');
+
+        function openForgotPassword() {
+            const loginEmailVal = document.getElementById('loginEmail').value.trim();
+            if (loginEmailVal) document.getElementById('forgotEmail').value = loginEmailVal;
+            document.getElementById('forgotError').style.display = 'none';
+            switchView('forgotPassword');
+        }
+
+        function openOtpView(data) {
+            pendingEmail = data.email;
+            document.getElementById('otpEmailDisplay').textContent = data.email;
+            document.querySelectorAll('#otpInputs input').forEach(i => { i.value = ''; });
+            const otpErrorEl = document.getElementById('otpError');
+            const otpSuccessEl = document.getElementById('otpSuccess');
+            otpErrorEl.style.display = 'none';
+            otpSuccessEl.style.display = 'none';
+            if (data.emailSent === false) {
+                showError(otpErrorEl, data.emailError ? `Could not send email: ${data.emailError}` : 'Could not send verification email. Click Resend Code to retry.');
+            }
+            switchView('otp');
+        }
 
         // === LOGIN ===
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
@@ -347,9 +457,7 @@
                 });
                 const data = await res.json();
                 if (data.requiresVerification) {
-                    pendingEmail = data.email;
-                    document.getElementById('otpEmailDisplay').textContent = data.email;
-                    switchView('otp');
+                    openOtpView(data);
                     resetBtn(btn);
                     return;
                 }
@@ -387,9 +495,7 @@
                 });
                 const data = await res.json();
                 if (!res.ok || !data.success) throw new Error(data.error);
-                pendingEmail = data.email;
-                document.getElementById('otpEmailDisplay').textContent = data.email;
-                switchView('otp');
+                openOtpView(data);
                 resetBtn(btn);
             } catch (err) {
                 showError(errorEl, err.message || 'Registration failed');
@@ -417,9 +523,7 @@
                 });
                 const data = await res.json();
                 if (!res.ok || !data.success) throw new Error(data.error);
-                pendingEmail = data.email;
-                document.getElementById('otpEmailDisplay').textContent = data.email;
-                switchView('otp');
+                openOtpView(data);
                 resetBtn(btn);
             } catch (err) {
                 showError(errorEl, err.message || 'Join failed');
@@ -469,6 +573,10 @@
 
         // === RESEND OTP ===
         async function resendOTP() {
+            const errorEl = document.getElementById('otpError');
+            const successEl = document.getElementById('otpSuccess');
+            errorEl.style.display = 'none';
+            successEl.style.display = 'none';
             try {
                 const res = await fetch(`${API_BASE}/auth/resend-otp`, {
                     method: 'POST',
@@ -476,15 +584,112 @@
                     body: JSON.stringify({ email: pendingEmail })
                 });
                 const data = await res.json();
-                const successEl = document.getElementById('otpSuccess');
-                if (data.success) {
+                if (res.ok && data.success) {
                     successEl.textContent = 'New code sent! Check your email.';
                     successEl.style.display = 'block';
                 } else {
-                    showError(document.getElementById('otpError'), data.error || 'Failed to resend');
+                    showError(errorEl, data.error || 'Failed to resend');
                 }
             } catch(err) {
-                showError(document.getElementById('otpError'), 'Failed to resend OTP');
+                showError(errorEl, 'Failed to resend OTP');
+            }
+        }
+
+        // === FORGOT PASSWORD ===
+        document.getElementById('forgotPasswordForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('forgotBtn');
+            const errorEl = document.getElementById('forgotError');
+            errorEl.style.display = 'none';
+            showBtnLoading(btn);
+            try {
+                const email = document.getElementById('forgotEmail').value.trim();
+                const res = await fetch(`${API_BASE}/auth/forgot-password`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) throw new Error(data.error);
+                resetEmail = data.email || email;
+                document.getElementById('resetEmailDisplay').textContent = resetEmail;
+                document.querySelectorAll('#resetOtpInputs input').forEach(i => { i.value = ''; });
+                document.getElementById('resetNewPassword').value = '';
+                document.getElementById('resetConfirmPassword').value = '';
+                document.getElementById('resetError').style.display = 'none';
+                document.getElementById('resetSuccess').style.display = 'none';
+                switchView('resetPassword');
+                resetBtn(btn);
+            } catch (err) {
+                showError(errorEl, err.message || 'Failed to send reset code');
+                resetBtn(btn);
+            }
+        });
+
+        // === RESET PASSWORD ===
+        document.getElementById('resetPasswordForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('resetBtn');
+            const errorEl = document.getElementById('resetError');
+            const successEl = document.getElementById('resetSuccess');
+            errorEl.style.display = 'none';
+            successEl.style.display = 'none';
+
+            const otp = Array.from(document.querySelectorAll('#resetOtpInputs input')).map(i => i.value).join('');
+            const newPassword = document.getElementById('resetNewPassword').value;
+            const confirmPassword = document.getElementById('resetConfirmPassword').value;
+
+            if (otp.length !== 6) {
+                showError(errorEl, 'Please enter all 6 digits of the reset code');
+                return;
+            }
+            if (newPassword !== confirmPassword) {
+                showError(errorEl, 'Passwords do not match');
+                return;
+            }
+
+            showBtnLoading(btn);
+            try {
+                const res = await fetch(`${API_BASE}/auth/reset-password`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: resetEmail, otp, newPassword })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) throw new Error(data.error);
+                successEl.textContent = data.message || 'Password reset successfully! Returning to sign in...';
+                successEl.style.display = 'block';
+                btn.classList.add('success');
+                setTimeout(() => {
+                    btn.classList.remove('success');
+                    resetBtn(btn);
+                    document.getElementById('loginEmail').value = resetEmail;
+                    document.getElementById('loginPassword').value = '';
+                    switchView('login');
+                }, 1400);
+            } catch (err) {
+                showError(errorEl, err.message || 'Password reset failed');
+                resetBtn(btn);
+            }
+        });
+
+        async function resendResetOTP() {
+            const errorEl = document.getElementById('resetError');
+            const successEl = document.getElementById('resetSuccess');
+            errorEl.style.display = 'none';
+            successEl.style.display = 'none';
+            try {
+                const res = await fetch(`${API_BASE}/auth/forgot-password`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: resetEmail })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) throw new Error(data.error);
+                successEl.textContent = 'New reset code sent! Check your email.';
+                successEl.style.display = 'block';
+            } catch (err) {
+                showError(errorEl, err.message || 'Failed to resend reset code');
             }
         }
     </script>
