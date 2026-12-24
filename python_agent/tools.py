@@ -299,7 +299,7 @@ class UiSetThemeArgs(_StrictModel):
 
 class UiRunForecastArgs(_StrictModel):
     period: Optional[int] = Field(default=None, ge=1, le=365)
-    model: Optional[Literal["sarima", "exponential", "linear"]] = None
+    model: Optional[Literal["lightgbm", "linear", "sarima", "exponential"]] = None
     prediction_type: Optional[Literal["sales", "inventory", "seasonal", "anomaly", "procurement"]] = None
     aggregation: Optional[Literal["daily", "weekly", "monthly", "quarterly"]] = None
     sub_tab: Optional[Literal["forecasts", "anomalies", "seasonal", "procurement", "strategy"]] = None
@@ -533,7 +533,7 @@ TOOL_DECLARATIONS = [
     {
         "name": "ui_run_forecast",
         "description": (
-            "Use to control Prediction Window: change forecast model (sarima, exponential, linear), period (7/30/90/180), "
+            "Use to control Prediction Window: change forecast model (lightgbm, linear, sarima), period (7/30/90/180), "
             "prediction type, aggregation level, switch sub-tabs (forecasts, anomalies, seasonal, procurement, strategy), "
             "run advanced analytics, and/or trigger Generate AI Plan (generate_business_plan=True)."
         ),
@@ -541,7 +541,7 @@ TOOL_DECLARATIONS = [
             "type": "OBJECT",
             "properties": {
                 "period": {"type": "INTEGER", "description": "Forecast horizon in days (7, 30, 90, or 180)"},
-                "model": {"type": "STRING", "enum": ["sarima", "exponential", "linear"], "description": "Forecasting model"},
+                "model": {"type": "STRING", "enum": ["lightgbm", "linear", "sarima"], "description": "Forecasting model (lightgbm = LightGBM ML Trees, linear = Linear Regression, sarima = SARIMA v2)"},
                 "prediction_type": {"type": "STRING", "enum": ["sales", "inventory", "seasonal", "anomaly", "procurement"], "description": "Prediction type dropdown"},
                 "aggregation": {"type": "STRING", "enum": ["daily", "weekly", "monthly", "quarterly"], "description": "Aggregation level dropdown"},
                 "sub_tab": {"type": "STRING", "enum": ["forecasts", "anomalies", "seasonal", "procurement", "strategy"], "description": "Sub-tab inside Prediction Window"},

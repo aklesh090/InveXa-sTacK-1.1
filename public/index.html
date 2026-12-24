@@ -9,9 +9,9 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261221b">
-    <link rel="stylesheet" href="analysis.css">
-    <link rel="stylesheet" href="voice-agent.css?v=20261220e">
+    <link rel="stylesheet" href="style.css?v=20261225h">
+    <link rel="stylesheet" href="analysis.css?v=20261225f">
+    <link rel="stylesheet" href="voice-agent.css?v=20261225h">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/quagga@0.12.1/dist/quagga.min.js"></script>
@@ -1126,27 +1126,37 @@
 
                     <div class="chart-grid">
                         <div class="chart-container">
-                            <h3>Sales Trend (Last 7 Days)</h3>
-                            <p class="dashboard-panel-note">Monitor recent revenue movement and identify daily performance patterns.</p>
-                            <div style="position: relative; height: 300px;">
-                                <canvas id="salesChart"></canvas>
+                            <div class="chart-header-row">
+                                <div>
+                                    <h3>Sales Trend (Last 7 Days)</h3>
+                                    <p class="chart-subtitle">Monitor recent revenue movement and identify daily performance patterns.</p>
+                                </div>
+                                <span class="chart-badge">7-Day Revenue</span>
                             </div>
+                            <div class="prediction-chart-box"><canvas id="salesChart"></canvas></div>
                         </div>
                         <div class="chart-container">
-                            <h3>Category Distribution</h3>
-                            <p class="dashboard-panel-note">See which product categories contribute the most to your current stock mix.</p>
-                            <div style="position: relative; height: 300px;">
-                                <canvas id="categoryChart"></canvas>
+                            <div class="chart-header-row">
+                                <div>
+                                    <h3>Category Distribution</h3>
+                                    <p class="chart-subtitle">See which product categories contribute the most to your current stock mix.</p>
+                                </div>
+                                <span class="chart-badge chart-badge--ok">Stock Mix</span>
                             </div>
+                            <div class="prediction-chart-box"><canvas id="categoryChart"></canvas></div>
                         </div>
                     </div>
 
                     <!-- Sales Calendar Heatmap -->
                     <div class="chart-container dashboard-calendar-card" style="margin-top:20px;">
-                        <h3><i class="fas fa-calendar-alt" style="margin-right:8px;color:#8b5cf6;"></i>Sales Activity
-                            Calendar</h3>
-                        <p class="dashboard-panel-note">Spot high and low activity days at a glance to improve replenishment timing.</p>
-                        <div id="salesCalendar" style="margin-top:16px;"></div>
+                        <div class="chart-header-row">
+                            <div>
+                                <h3><i class="fas fa-calendar-alt" style="margin-right:8px;color:#8b5cf6;"></i>Sales Activity Calendar</h3>
+                                <p class="chart-subtitle">Spot high and low activity days at a glance to improve replenishment timing.</p>
+                            </div>
+                            <span class="chart-badge">Activity Heatmap</span>
+                        </div>
+                        <div id="salesCalendar" style="margin-top:8px;"></div>
                     </div>
                 </section>
 
@@ -1205,7 +1215,10 @@
                 <!-- Low Stock Alerts Section -->
                 <section id="alerts" class="section">
                     <div class="section-header">
-                        <h1>Low Stock Alerts</h1>
+                        <div class="section-header-copy">
+                            <h1>Low Stock Alerts</h1>
+                            <p class="section-subtitle">Numbered alert cards ready for one-click restock or voice reordering.</p>
+                        </div>
                     </div>
                     <div id="alertsList" class="alerts-container"></div>
                 </section>
@@ -1213,7 +1226,10 @@
                 <!-- Auto Reordering Section -->
                 <section id="reorder" class="section">
                     <div class="section-header">
-                        <h1>Auto Reordering</h1>
+                        <div class="section-header-copy">
+                            <h1>Auto Reordering</h1>
+                            <p class="section-subtitle">Recommended purchase quantities computed from stock deficits &amp; supplier lead times.</p>
+                        </div>
                     </div>
                     <div id="reorderList" class="reorder-container"></div>
                 </section>
@@ -1267,7 +1283,10 @@
                 <!-- ═══════ Unified Sales & Profit Hub ═══════ -->
                 <section id="salesprofit" class="section">
                     <div class="section-header">
-                        <h1><i class="fas fa-chart-pie" style="margin-right:10px;"></i>Sales & Profit Hub</h1>
+                        <div class="section-header-copy">
+                            <h1><i class="fas fa-chart-pie" style="margin-right:10px;color:#0066FF;"></i>Sales &amp; Profit Hub</h1>
+                            <p class="section-subtitle">Track daily sales momentum, category margins, and individual product profitability.</p>
+                        </div>
                     </div>
 
                     <!-- Sub-tabs -->
@@ -1315,13 +1334,24 @@
                         </div>
                         <div class="chart-grid">
                             <div class="chart-container">
-                                <h3>Daily Sales Revenue (Last 30 Days)</h3>
-                                <div style="position:relative;height:350px;"><canvas id="spRevenueChart"></canvas></div>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Daily Sales Revenue (Last 30 Days)</h3>
+                                        <p class="chart-subtitle">Track daily store revenue movement &amp; order spikes over the past month.</p>
+                                    </div>
+                                    <span class="chart-badge">30-Day ₹</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="spRevenueChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Sales by Category</h3>
-                                <div style="position:relative;height:350px;"><canvas id="spCategorySalesChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Sales by Category</h3>
+                                        <p class="chart-subtitle">Compare total revenue contribution across each product category.</p>
+                                    </div>
+                                    <span class="chart-badge chart-badge--ok">Category Share</span>
                                 </div>
+                                <div class="prediction-chart-box"><canvas id="spCategorySalesChart"></canvas></div>
                             </div>
                         </div>
                     </div>
@@ -1364,14 +1394,24 @@
                         </div>
                         <div class="chart-grid">
                             <div class="chart-container">
-                                <h3>Profit by Category</h3>
-                                <div style="position:relative;height:350px;"><canvas id="spProfitDoughnut"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Profit by Category</h3>
+                                        <p class="chart-subtitle">Share of total potential gross profit across active categories.</p>
+                                    </div>
+                                    <span class="chart-badge chart-badge--ok">Margin Share</span>
                                 </div>
+                                <div class="prediction-chart-box"><canvas id="spProfitDoughnut"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Revenue vs Cost vs Profit</h3>
-                                <div style="position:relative;height:350px;"><canvas id="spProfitBarChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Revenue vs Cost vs Profit</h3>
+                                        <p class="chart-subtitle">Side-by-side comparison of revenue, stock cost, and gross profit by category.</p>
+                                    </div>
+                                    <span class="chart-badge">Breakdown ₹</span>
                                 </div>
+                                <div class="prediction-chart-box"><canvas id="spProfitBarChart"></canvas></div>
                             </div>
                         </div>
                         <div class="table-container" style="margin-top:24px;">
@@ -1458,7 +1498,10 @@
                 <!-- Inventory Valuation Section -->
                 <section id="valuation" class="section">
                     <div class="section-header">
-                        <h1>Inventory Valuation</h1>
+                        <div class="section-header-copy">
+                            <h1>Inventory Valuation</h1>
+                            <p class="section-subtitle">Cost basis, retail value, and projected gross margin tied up in current stock.</p>
+                        </div>
                     </div>
                     <div class="valuation-summary" id="valuationSummary"></div>
                 </section>
@@ -1514,16 +1557,6 @@
                             </select>
                         </div>
                         <div class="search-box">
-                            <i class="fas fa-chart-line"></i>
-                            <select id="predictionType" class="form-control">
-                                <option value="sales">Sales Forecast</option>
-                                <option value="inventory">Inventory Prediction</option>
-                                <option value="seasonal">Seasonal Trends</option>
-                                <option value="anomaly">Anomaly Detection</option>
-                                <option value="procurement">Procurement Planning</option>
-                            </select>
-                        </div>
-                        <div class="search-box">
                             <i class="fas fa-layer-group"></i>
                             <select id="aggregationLevel" class="form-control">
                                 <option value="daily">Daily Aggregation</option>
@@ -1535,9 +1568,9 @@
                         <div class="search-box">
                             <i class="fas fa-brain"></i>
                             <select id="forecastModel" class="form-control">
-                                <option value="linear">Linear Regression</option>
-                                <option value="sarima" selected>SARIMA Model</option>
-                                <option value="exponential">Exponential Smoothing</option>
+                                <option value="lightgbm" selected>LightGBM AI Model (ML Trees)</option>
+                                <option value="linear">Linear Regression (Statistical Trend)</option>
+                                <option value="sarima">SARIMA v2 (Seasonal Time-Series)</option>
                             </select>
                         </div>
                     </div>
@@ -1553,88 +1586,188 @@
 
                     <!-- Forecasts Tab -->
                     <div id="forecasts-tab" class="analytics-tab-content active">
+                        <div id="forecastsTabSummary" class="tab-summary-banner"></div>
                         <div class="chart-grid">
                             <div class="chart-container">
-                                <h3>SARIMA Sales Forecast</h3>
-                                <canvas id="salesForecastChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Sales Forecast</h3>
+                                        <p class="chart-subtitle">Past 30 days vs predicted future daily revenue (with 80% range for LightGBM).</p>
+                                    </div>
+                                    <span id="badgeSalesForecast" class="chart-badge">Revenue</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="salesForecastChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Inventory Levels Prediction</h3>
-                                <canvas id="inventoryPredictionChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Stockout Runway (Days Left)</h3>
+                                        <p class="chart-subtitle">Lowest-runway items first — red bars need reordering before they hit 0.</p>
+                                    </div>
+                                    <span id="badgeInventoryPrediction" class="chart-badge chart-badge--warn">Urgency</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="inventoryPredictionChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Historical Sales Aggregation</h3>
-                                <canvas id="historicalAggregationChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Historical Sales Trend</h3>
+                                        <p class="chart-subtitle">Total sales grouped by your selected interval with a smoothed moving-average line.</p>
+                                    </div>
+                                    <span id="badgeHistoricalAggregation" class="chart-badge">History</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="historicalAggregationChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Demand Prediction</h3>
-                                <canvas id="demandPredictionChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Top SKU Demand Forecast</h3>
+                                        <p class="chart-subtitle">Units expected to sell in your top movers over the chosen forecast horizon.</p>
+                                    </div>
+                                    <span id="badgeDemandPrediction" class="chart-badge">Units</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="demandPredictionChart"></canvas></div>
                             </div>
                         </div>
                     </div>
 
                     <!-- Anomalies Tab -->
                     <div id="anomalies-tab" class="analytics-tab-content">
+                        <div id="anomaliesTabSummary" class="tab-summary-banner"></div>
                         <div class="chart-grid">
                             <div class="chart-container">
-                                <h3>Anomaly Detection</h3>
-                                <canvas id="anomalyDetectionChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Unusual Sales Days</h3>
+                                        <p class="chart-subtitle">Daily sales vs normal operating band (mean ± 2σ). Colored dots mark abnormal spikes or drops.</p>
+                                    </div>
+                                    <span id="badgeAnomalyDetection" class="chart-badge">Spikes &amp; Dips</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="anomalyDetectionChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Outlier Analysis</h3>
-                                <canvas id="outlierAnalysisChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Top Spike &amp; Drop Dates</h3>
+                                        <p class="chart-subtitle">Biggest % surprises vs typical daily revenue so you can spot promotions or stockouts.</p>
+                                    </div>
+                                    <span id="badgeOutlierAnalysis" class="chart-badge">% vs Avg</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="outlierAnalysisChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Trend Deviation</h3>
-                                <canvas id="trendDeviationChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Weekly Pace Deviation (%)</h3>
+                                        <p class="chart-subtitle">How far each recent day ran above (green) or below (red) its 7-day rolling average.</p>
+                                    </div>
+                                    <span id="badgeTrendDeviation" class="chart-badge">Pace</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="trendDeviationChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Confidence Intervals</h3>
-                                <canvas id="confidenceIntervalsChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Normal Daily Operating Band</h3>
+                                        <p class="chart-subtitle">Recent 30-day revenue against a 14-day rolling expected range (upper/lower ±1.5σ).</p>
+                                    </div>
+                                    <span id="badgeConfidenceIntervals" class="chart-badge">Expected Band</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="confidenceIntervalsChart"></canvas></div>
                             </div>
                         </div>
                     </div>
 
                     <!-- Seasonal Analysis Tab -->
                     <div id="seasonal-tab" class="analytics-tab-content">
+                        <div id="seasonalTabSummary" class="tab-summary-banner"></div>
                         <div class="chart-grid">
                             <div class="chart-container">
-                                <h3>Seasonal Decomposition</h3>
-                                <canvas id="seasonalDecompositionChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Trend vs Weekly Swing</h3>
+                                        <p class="chart-subtitle">Revenue &amp; 7-day trend on left axis (₹); weekly rhythm % swing on right axis.</p>
+                                    </div>
+                                    <span id="badgeSeasonalDecomp" class="chart-badge">Dual Axis</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="seasonalDecompositionChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Seasonal Adjustment Factors</h3>
-                                <canvas id="seasonalAdjustmentChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Best &amp; Slowest Days (Mon–Sun)</h3>
+                                        <p class="chart-subtitle">Average daily sales by weekday — plan staffing &amp; fresh stock around peak days.</p>
+                                    </div>
+                                    <span id="badgeSeasonalAdjust" class="chart-badge chart-badge--ok">Weekday Pattern</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="seasonalAdjustmentChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Year-over-Year Comparison</h3>
-                                <canvas id="yearOverYearChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Monthly Revenue Comparison</h3>
+                                        <p class="chart-subtitle">Real monthly totals (Year-over-Year when 12+ months exist, else recent months side-by-side).</p>
+                                    </div>
+                                    <span id="badgeYearOverYear" class="chart-badge">Real Monthly ₹</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="yearOverYearChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Seasonal Index</h3>
-                                <canvas id="seasonalIndexChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Monthly Seasonality Index</h3>
+                                        <p class="chart-subtitle">Active months only — &gt;1.0× means stronger-than-average sales; &lt;1.0× means slower months.</p>
+                                    </div>
+                                    <span id="badgeSeasonalIndex" class="chart-badge">Active Months</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="seasonalIndexChart"></canvas></div>
                             </div>
                         </div>
                     </div>
 
                     <!-- Procurement Tab -->
                     <div id="procurement-tab" class="analytics-tab-content">
+                        <div id="procurementTabSummary" class="tab-summary-banner"></div>
                         <div class="chart-grid">
                             <div class="chart-container">
-                                <h3>Procurement Planning</h3>
-                                <canvas id="procurementPlanningChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Urgent Reorder Priority</h3>
+                                        <p class="chart-subtitle">Most urgent products first: current stock vs reorder point in units.</p>
+                                    </div>
+                                    <span id="badgeProcurementPlan" class="chart-badge chart-badge--danger">Action Queue</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="procurementPlanningChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Reorder Point Analysis</h3>
-                                <canvas id="reorderPointChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Suggested Order Quantities</h3>
+                                        <p class="chart-subtitle">Units needed to cover supplier lead time + safety buffer for lowest-stock items.</p>
+                                    </div>
+                                    <span id="badgeReorderPoint" class="chart-badge chart-badge--warn">Order Qty</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="reorderPointChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Lead Time Optimization</h3>
-                                <canvas id="leadTimeOptimizationChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Supplier Delivery Lead Time</h3>
+                                        <p class="chart-subtitle">Average delivery days per supplier vs store target (3 days).</p>
+                                    </div>
+                                    <span id="badgeLeadTime" class="chart-badge">Days</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="leadTimeOptimizationChart"></canvas></div>
                             </div>
                             <div class="chart-container">
-                                <h3>Supplier Performance</h3>
-                                <canvas id="supplierPerformanceChart"></canvas>
+                                <div class="chart-header-row">
+                                    <div>
+                                        <h3>Supplier Reliability Scorecard</h3>
+                                        <p class="chart-subtitle">Ranked comparison of supplier reliability % and on-time delivery %.</p>
+                                    </div>
+                                    <span id="badgeSupplierPerf" class="chart-badge chart-badge--ok">Scorecard</span>
+                                </div>
+                                <div class="prediction-chart-box"><canvas id="supplierPerformanceChart"></canvas></div>
                             </div>
                         </div>
                     </div>
@@ -1699,13 +1832,17 @@
                     <div class="prediction-insights">
                         <div class="card">
                             <div class="card__header">
-                                <h3>Advanced AI Analytics</h3>
+                                <div>
+                                    <h3><i class="fas fa-sparkles" style="color:#3b82f6;margin-right:8px;"></i>Advanced AI Analytics</h3>
+                                    <p class="insights-header-sub">Plain-English summary &amp; recommended actions across revenue, forecast, anomalies, seasonality, and stock.</p>
+                                </div>
+                                <span id="insightsMetaBadge" class="chart-badge">Ready</span>
                             </div>
                             <div class="card__body">
                                 <div id="predictionInsights">
                                     <p class="placeholder-content">
                                         <i class="fas fa-robot"></i>
-                                        Click "Run Advanced Analytics" to generate comprehensive insights and forecasts.
+                                        Click "Run Advanced Analytics" to generate clean visual takeaways and action items.
                                     </p>
                                 </div>
                             </div>
@@ -2133,6 +2270,63 @@
             </div>
         </div>
 
+        <!-- Reorder Confirmation Modal (Suggested Quantity Pre-filled, Editable) -->
+        <div id="reorderConfirmModal" class="modal hidden">
+            <div class="modal-backdrop"></div>
+            <div class="modal-content" style="max-width:480px;">
+                <div class="modal-header">
+                    <div>
+                        <span id="reorderConfirmBadge" class="chart-badge" style="margin-bottom:6px;display:inline-block;">Email Reorder</span>
+                        <h2 id="reorderConfirmTitle" style="margin:0;">Confirm Stock Reorder</h2>
+                    </div>
+                    <button class="modal-close" type="button" aria-label="Close">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <form id="reorderConfirmForm" class="modal-body">
+                    <div class="reorder-modal-summary">
+                        <div class="reorder-modal-product" id="reorderConfirmProductName">Product</div>
+                        <div class="reorder-modal-meta" id="reorderConfirmMeta">Supplier · Lead Time</div>
+                        <div class="reorder-modal-stats">
+                            <div><span>Current</span><strong id="reorderConfirmCurrent">0</strong></div>
+                            <div><span>Min Stock</span><strong id="reorderConfirmMin">0</strong></div>
+                            <div><span>Max Cap</span><strong id="reorderConfirmMax">0</strong></div>
+                            <div><span>Suggested</span><strong id="reorderConfirmSuggested" style="color:#0066FF;">0</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-top:14px;">
+                        <label class="form-label" for="reorderConfirmQty" style="font-weight:700;">
+                            Quantity to Order (units)
+                        </label>
+                        <div class="reorder-qty-row">
+                            <button type="button" class="btn btn--secondary btn--sm" id="reorderQtyMinusBtn" title="Decrease by 10">-10</button>
+                            <input type="number" id="reorderConfirmQty" class="form-control" min="1" max="100000" step="1" required style="text-align:center;font-weight:700;font-size:1.05rem;">
+                            <button type="button" class="btn btn--secondary btn--sm" id="reorderQtyPlusBtn" title="Increase by 10">+10</button>
+                        </div>
+                        <div class="reorder-preset-row">
+                            <button type="button" class="invexa-chip" id="reorderPresetSuggested">Use Suggested</button>
+                            <button type="button" class="invexa-chip" id="reorderPresetPlus50">+50% Buffer</button>
+                            <button type="button" class="invexa-chip" id="reorderPresetMax">Fill to Max</button>
+                            <span id="reorderEstCost" style="margin-left:auto;font-size:0.8rem;font-weight:600;color:var(--color-text-secondary);"></span>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-top:12px;">
+                        <label class="form-label" for="reorderConfirmNotes">Order Notes (Optional)</label>
+                        <input type="text" id="reorderConfirmNotes" class="form-control" placeholder="Delivery instructions or priority note...">
+                    </div>
+
+                    <div class="modal-footer" style="margin-top:16px;padding:14px 0 0;">
+                        <button type="button" class="btn btn--secondary modal-close">Cancel</button>
+                        <button type="submit" class="btn btn--primary" id="reorderConfirmSubmitBtn">
+                            <i class="fas fa-paper-plane"></i> Confirm Order
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <!-- Sale Modal -->
         <div id="saleModal" class="modal hidden">
             <div class="modal-backdrop"></div>
@@ -2397,10 +2591,10 @@
             </div>
         </div>
 
-        <script src="analysis.js"></script>
-        <script src="app.js?v=20261221d"></script>
+        <script src="analysis.js?v=20261225a"></script>
+        <script src="app.js?v=20261225h"></script>
         <script src="voice-audio-utils.js?v=20261221c"></script>
-        <script src="voice-agent.js?v=20261221e"></script>
+        <script src="voice-agent.js?v=20261225h"></script>
         <script>
             // Logout function (shows integrated login screen)
             function logout() {

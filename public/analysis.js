@@ -148,21 +148,50 @@ function calcSeasonalIndex(productHistory) {
   const monthCounts = Array(12).fill(0);
   productHistory.forEach(d => {
     const m = new Date(d.date).getMonth();
-    monthTotals[m] += d.units;
+    monthTotals[m] += Math.max(0, Number(d.units) || 0);
     monthCounts[m]++;
   });
   const monthAvgs = monthTotals.map((t, i) => monthCounts[i] > 0 ? t / monthCounts[i] : 0);
   const nonZero = monthAvgs.filter(v => v > 0);
   const overallAvg = nonZero.length > 0 ? nonZero.reduce((s, v) => s + v, 0) / nonZero.length : 1;
-  return monthAvgs.map(v => overallAvg > 0 ? v / overallAvg : 1);
+  // 50% shrinkage toward 1.0 + renormalization across populated months (candidate_intelligence_v2)
+  let shrunk = monthAvgs.map(v => (v > 0 && overallAvg > 0) ? (1.0 + 0.5 * ((v / overallAvg) - 1.0)) : 1.0);
+  const popVals = shrunk.filter((_, m) => monthCounts[m] > 0);
+  if (popVals.length > 0) {
+    const popMean = popVals.reduce((s, v) => s + v, 0) / popVals.length;
+    if (popMean > 0) shrunk = shrunk.map(v => v / popMean);
+  }
+  return shrunk;
+}
+
+function calcWeekdayIndex(productHistory) {
+  const slice = productHistory.slice(-Math.min(180, productHistory.length));
+  if (slice.length === 0) return Array(7).fill(1.0);
+  const wdTotals = Array(7).fill(0);
+  const wdCounts = Array(7).fill(0);
+  let sumUnits = 0;
+  slice.forEach(d => {
+    const u = Math.max(0, Number(d.units) || 0);
+    const wd = new Date(d.date).getDay();
+    wdTotals[wd] += u;
+    wdCounts[wd]++;
+    sumUnits += u;
+  });
+  const overallMean = Math.max(1e-6, sumUnits / slice.length);
+  const wdAvgs = wdTotals.map((t, w) => wdCounts[w] > 0 ? t / wdCounts[w] : overallMean);
+  const wdMean = wdAvgs.reduce((s, v) => s + v, 0) / 7.0;
+  let wdIdx = wdAvgs.map(a => 1.0 + 0.5 * ((wdMean > 0 ? a / wdMean : 1.0) - 1.0));
+  const norm = wdIdx.reduce((s, v) => s + v, 0) / 7.0;
+  return norm > 0 ? wdIdx.map(v => v / norm) : Array(7).fill(1.0);
 }
 
 function forecast(productHistory, product, forecastDays = 30) {
-  const units = productHistory.map(d => d.units);
+  const units = productHistory.map(d => Math.max(0, Number(d.units) || 0));
   const ma7 = movingAverage(units, 7).filter(v => v !== null);
   if (ma7.length === 0) return [];
   const reg = linearRegression(ma7);
   const seasonalIdx = calcSeasonalIndex(productHistory);
+  const weekdayIdx = calcWeekdayIndex(productHistory);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const forecastPoints = [];
@@ -172,11 +201,13 @@ function forecast(productHistory, product, forecastDays = 30) {
     const futureDate = new Date(today);
     futureDate.setDate(today.getDate() + i);
     const month = futureDate.getMonth();
-    const baseValue = reg.predict(ma7.length + i);
-    const seasonal = seasonalIdx[month] || 1;
     const dayOfWeek = futureDate.getDay();
-    const weekendBoost = (dayOfWeek === 0 || dayOfWeek === 6) ? 1.15 : 1.0;
-    const predicted = Math.max(0, baseValue * seasonal * weekendBoost);
+    // Compensate 3-day centered MA-7 lag; replace fixed 1.15x weekend bias with data-driven weekday index
+    const baseValue = Math.max(0, reg.predict(ma7.length + 2 + i));
+    const mFactor = seasonalIdx[month] || 1.0;
+    const wFactor = weekdayIdx[dayOfWeek] || 1.0;
+    const combinedFactor = Math.min(1.25, Math.max(0.75, 0.5 * mFactor + 0.5 * wFactor));
+    const predicted = Math.max(0, baseValue * combinedFactor);
     forecastPoints.push({
       date: futureDate.toISOString().split('T')[0],
       predicted: Math.round(predicted),

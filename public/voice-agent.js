@@ -79,6 +79,10 @@ class InveXaVoiceAgent {
                     <div id="invexaConfirmTitle" class="invexa-confirm-title">Confirm Action</div>
                     <div id="invexaConfirmSummary" class="invexa-confirm-summary"></div>
                     <div id="invexaConfirmDetails" class="invexa-confirm-details"></div>
+                    <div id="invexaConfirmQtyBox" class="invexa-confirm-qty-box" style="display:none;">
+                        <label for="invexaConfirmQtyInput">Order Quantity (units)</label>
+                        <input type="number" id="invexaConfirmQtyInput" min="1" max="100000" step="1">
+                    </div>
                     <div id="invexaManualPhraseBox" class="invexa-manual-phrase-box">
                         <label for="invexaManualPhraseInput" id="invexaManualPhraseLabel">Type product name or DELETE to confirm</label>
                         <input type="text" id="invexaManualPhraseInput" autocomplete="off" placeholder="Type confirmation text...">
@@ -415,7 +419,14 @@ class InveXaVoiceAgent {
 
     togglePanel(open) {
         this.panelOpen = open;
-        document.getElementById('invexaPanel').classList.toggle('open', open);
+        const panel = document.getElementById('invexaPanel');
+        if (!panel) return;
+        panel.classList.toggle('open', open);
+        panel.setAttribute('aria-hidden', open ? 'false' : 'true');
+        if (open) {
+            const feed = document.getElementById('invexaFeed');
+            if (feed) feed.scrollTop = feed.scrollHeight;
+        }
     }
 
     transitionTo(nextState, label = null) {
@@ -1319,7 +1330,6 @@ class InveXaVoiceAgent {
         if (!this.goToSection('prediction')) return;
 
         const periodEl = document.getElementById('predictionPeriod');
-        const typeEl = document.getElementById('predictionType');
         const aggEl = document.getElementById('aggregationLevel');
         const modelEl = document.getElementById('forecastModel');
 
@@ -1329,18 +1339,25 @@ class InveXaVoiceAgent {
             const nearest = validPeriods.reduce((best, p) => (Math.abs(p - requested) < Math.abs(best - requested) ? p : best), 30);
             periodEl.value = String(nearest);
         }
-        if (typeEl && ['sales', 'inventory', 'seasonal', 'anomaly', 'procurement'].includes(action.predictionType)) {
-            typeEl.value = action.predictionType;
-        }
         if (aggEl && ['daily', 'weekly', 'monthly', 'quarterly'].includes(action.aggregation)) {
             aggEl.value = action.aggregation;
         }
-        if (modelEl && ['sarima', 'exponential', 'linear'].includes(action.model)) {
-            modelEl.value = action.model;
-            localStorage.setItem('invexa_forecast_model', action.model);
+        if (modelEl && ['lightgbm', 'linear', 'sarima', 'exponential'].includes(action.model)) {
+            const resolvedModel = action.model === 'exponential' ? 'sarima' : action.model;
+            modelEl.value = resolvedModel;
+            localStorage.setItem('invexa_forecast_model', resolvedModel);
         }
 
-        const targetSubTab = action.generateBusinessPlan ? 'strategy' : action.subTab;
+        const typeToTab = {
+            sales: 'forecasts',
+            inventory: 'forecasts',
+            seasonal: 'seasonal',
+            anomaly: 'anomalies',
+            procurement: 'procurement'
+        };
+        const targetSubTab = action.generateBusinessPlan
+            ? 'strategy'
+            : (action.subTab || typeToTab[action.predictionType] || null);
         if (targetSubTab && typeof appInstance.switchAnalyticsTab === 'function') {
             appInstance.switchAnalyticsTab(targetSubTab);
         }
@@ -1510,6 +1527,8 @@ class InveXaVoiceAgent {
         const title = document.getElementById('invexaConfirmTitle');
         const summary = document.getElementById('invexaConfirmSummary');
         const details = document.getElementById('invexaConfirmDetails');
+        const qtyBox = document.getElementById('invexaConfirmQtyBox');
+        const qtyInput = document.getElementById('invexaConfirmQtyInput');
         const approveBtn = document.getElementById('invexaConfirmApproveBtn');
         const phraseBox = document.getElementById('invexaManualPhraseBox');
         const phraseLabel = document.getElementById('invexaManualPhraseLabel');
@@ -1533,6 +1552,19 @@ class InveXaVoiceAgent {
                 <strong>${this.escapeHtml(String(v))}</strong>
             </div>
         `).join('');
+
+        if (qtyBox && qtyInput) {
+            const hasEditableQty = ['reorder_email', 'voice_call'].includes(conf.action)
+                && Number.isFinite(Number(conf.editableQuantity))
+                && Number(conf.editableQuantity) > 0;
+            if (hasEditableQty) {
+                qtyBox.style.display = 'flex';
+                qtyInput.value = String(parseInt(conf.editableQuantity, 10));
+            } else {
+                qtyBox.style.display = 'none';
+                qtyInput.value = '';
+            }
+        }
 
         if (conf.requiresManualPhrase) {
             phraseBox.classList.add('open');
@@ -1574,6 +1606,8 @@ class InveXaVoiceAgent {
         const overlay = document.getElementById('invexaConfirmOverlay');
         const approveBtn = document.getElementById('invexaConfirmApproveBtn');
         const phraseInput = document.getElementById('invexaManualPhraseInput');
+        const qtyBox = document.getElementById('invexaConfirmQtyBox');
+        const qtyInput = document.getElementById('invexaConfirmQtyInput');
         const errEl = document.getElementById('invexaConfirmError');
 
         if (!approved) {
@@ -1603,6 +1637,18 @@ class InveXaVoiceAgent {
             return;
         }
 
+        let overrideQuantity;
+        if (['reorder_email', 'voice_call'].includes(conf.action) && qtyBox && qtyBox.style.display !== 'none' && qtyInput) {
+            const parsedQty = parseInt(qtyInput.value, 10);
+            if (!Number.isFinite(parsedQty) || parsedQty < 1 || parsedQty > 100000) {
+                errEl.textContent = 'Order quantity must be between 1 and 100,000 units.';
+                errEl.style.display = 'block';
+                qtyInput.focus();
+                return;
+            }
+            overrideQuantity = parsedQty;
+        }
+
         this.pendingConfirm = null;
         this.directCommandMode = false;
         this.stopSpeaking();
@@ -1612,14 +1658,19 @@ class InveXaVoiceAgent {
             approveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Executing...';
             this.transitionTo(this.STATES.EXECUTING_ACTION);
 
+            const bodyPayload = {
+                pendingActionId: conf.pendingActionId,
+                turnId: conf.turnId,
+                manualPhrase
+            };
+            if (overrideQuantity !== undefined) {
+                bodyPayload.overrideQuantity = overrideQuantity;
+            }
+
             const res = await this.apiFetch('/invexa-agent/confirm', {
                 method: 'POST',
                 turnId: conf.turnId,
-                body: {
-                    pendingActionId: conf.pendingActionId,
-                    turnId: conf.turnId,
-                    manualPhrase
-                }
+                body: bodyPayload
             });
 
             overlay.classList.remove('open');

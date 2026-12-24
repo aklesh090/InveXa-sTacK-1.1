@@ -7,30 +7,25 @@
   --ia-blue:       #0066FF;
   --ia-blue-dark:  #0059E6;
   --ia-blue-dim:   rgba(0, 102, 255, 0.1);
-  --ia-green:      #22c55e;
+  --ia-green:      #10b981;
   --ia-red:        #ef4444;
   --ia-amber:      #f59e0b;
-  --ia-purple:     #a855f7;
-  --ia-bg:         #f0f4ff;
-  --ia-surface:    #ffffff;
-  --ia-surface2:   #f8faff;
-  --ia-border:     rgba(0, 102, 255, 0.13);
-  --ia-muted:      #64748b;
-  --ia-text:       #0f172a;
-  --ia-shadow:     0 4px 24px rgba(0, 102, 255, 0.08);
-  --ia-shadow-lg:  0 8px 40px rgba(0, 102, 255, 0.14);
-  --ia-radius:     14px;
-  --ia-radius-sm:  8px;
+  --ia-purple:     #8b5cf6;
+  --ia-bg:         var(--color-background, #f0f4ff);
+  --ia-surface:    var(--color-surface, #ffffff);
+  --ia-surface2:   var(--color-bg-1, #f8faff);
+  --ia-border:     var(--color-card-border, rgba(0, 102, 255, 0.13));
+  --ia-muted:      var(--color-text-secondary, #64748b);
+  --ia-text:       var(--color-text, #0f172a);
+  --ia-shadow:     var(--shadow-md, 0 4px 24px rgba(0, 102, 255, 0.08));
+  --ia-shadow-lg:  var(--shadow-lg, 0 8px 40px rgba(0, 102, 255, 0.14));
+  --ia-radius:     18px;
+  --ia-radius-sm:  10px;
   --ia-font:       'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-*,*::before,*::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-body {
+.ia-main {
   font-family: var(--ia-font);
-  background: var(--ia-bg);
   color: var(--ia-text);
   font-size: 14px;
   line-height: 1.5;

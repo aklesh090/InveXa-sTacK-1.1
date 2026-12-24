@@ -350,3 +350,65 @@ test('Audit endpoint enforces RBAC (staff denied, owner allowed) and tenant tamp
     });
     assert.equal(tamperedRes.status, 403);
 });
+
+test('Reorder overrideQuantity validates range and rejects non-reorder actions', async () => {
+    const dbA = mongoose.connection.useDb(storeA.dbName, { useCache: true });
+    const PendingA = dbA.model('PendingVoiceAction', PendingVoiceActionSchema);
+
+    const adjId = crypto.randomUUID();
+    await PendingA.create({
+        pendingActionId: adjId,
+        idempotencyKey: crypto.randomUUID(),
+        userId: String(ownerA._id),
+        userEmail: ownerA.email,
+        userRole: 'owner',
+        storeCode: storeA.storeCode,
+        storeDbName: storeA.dbName,
+        turnId: 'turn-ov-adj',
+        action: 'adjust_stock',
+        title: 'Adjust stock',
+        summary: 'Adjust stock',
+        payload: { productId: String(new mongoose.Types.ObjectId()), quantity: 10 },
+        status: 'pending',
+        expiresAt: new Date(Date.now() + 60000)
+    });
+
+    const badActionRes = await fetch(`${baseUrl}/confirm`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenOwnerA}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pendingActionId: adjId, turnId: 'turn-ov-adj', overrideQuantity: 25 })
+    });
+    assert.equal(badActionRes.status, 400);
+
+    const reorderId = crypto.randomUUID();
+    await PendingA.create({
+        pendingActionId: reorderId,
+        idempotencyKey: crypto.randomUUID(),
+        userId: String(ownerA._id),
+        userEmail: ownerA.email,
+        userRole: 'owner',
+        storeCode: storeA.storeCode,
+        storeDbName: storeA.dbName,
+        turnId: 'turn-ov-re',
+        action: 'reorder_email',
+        title: 'Reorder stock',
+        summary: 'Reorder 20 units',
+        payload: { productId: String(new mongoose.Types.ObjectId()), productName: 'Test Item', quantity: 20 },
+        status: 'pending',
+        expiresAt: new Date(Date.now() + 60000)
+    });
+
+    const zeroQtyRes = await fetch(`${baseUrl}/confirm`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenOwnerA}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pendingActionId: reorderId, turnId: 'turn-ov-re', overrideQuantity: 0 })
+    });
+    assert.equal(zeroQtyRes.status, 400);
+
+    const negQtyRes = await fetch(`${baseUrl}/confirm`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tokenOwnerA}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pendingActionId: reorderId, turnId: 'turn-ov-re', overrideQuantity: -5 })
+    });
+    assert.equal(negQtyRes.status, 400);
+});

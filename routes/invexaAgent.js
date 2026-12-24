@@ -407,6 +407,7 @@ router.post('/chat', async (req, res) => {
                 summary: conf.summary
             });
 
+            const isReorderAction = ['reorder_email', 'voice_call'].includes(conf.action);
             // Never send the raw execution payload back to the browser as authority
             clientConfirmation = {
                 pendingActionId,
@@ -419,6 +420,9 @@ router.post('/chat', async (req, res) => {
                 details: conf.details,
                 requiresManualPhrase,
                 expectedConfirmationText,
+                editableQuantity: isReorderAction && Number.isFinite(Number(conf.payload?.quantity))
+                    ? parseInt(conf.payload.quantity, 10)
+                    : null,
                 expiresAt: expiresAt.toISOString()
             };
         }
@@ -451,7 +455,7 @@ router.post('/chat', async (req, res) => {
 // POST /api/invexa-agent/confirm — Execute stored server-side pending action
 router.post('/confirm', async (req, res) => {
     const startMs = Date.now();
-    const { pendingActionId, turnId, manualPhrase } = req.body || {};
+    const { pendingActionId, turnId, manualPhrase, overrideQuantity } = req.body || {};
     if (!pendingActionId) {
         return res.status(400).json({ error: 'pendingActionId is required' });
     }
@@ -546,6 +550,20 @@ router.post('/confirm', async (req, res) => {
                     error: `Manual confirmation required: type "${claimed.expectedConfirmationText}" or "DELETE" to delete this product.`
                 });
             }
+        }
+
+        // Allow user-adjusted quantity ONLY for reorder actions (default suggested quantity remains stored server-side)
+        if (overrideQuantity !== undefined && overrideQuantity !== null) {
+            if (!['reorder_email', 'voice_call'].includes(claimed.action)) {
+                await PendingVoiceAction.updateOne({ _id: claimed._id }, { $set: { status: 'pending' } });
+                return res.status(400).json({ error: 'Quantity override is only allowed for reorder confirmations.' });
+            }
+            const parsedOverride = Number(overrideQuantity);
+            if (!Number.isInteger(parsedOverride) || parsedOverride < 1 || parsedOverride > 100000) {
+                await PendingVoiceAction.updateOne({ _id: claimed._id }, { $set: { status: 'pending' } });
+                return res.status(400).json({ error: 'Order quantity must be a whole number between 1 and 100,000.' });
+            }
+            claimed.payload = { ...(claimed.payload || {}), quantity: parsedOverride };
         }
 
         await writeAudit(req, {
@@ -914,6 +932,45 @@ router.post('/tts', async (req, res) => {
     } catch (err) {
         const status = err.name === 'TimeoutError' ? 504 : 500;
         res.status(status).json({ error: err.name === 'TimeoutError' ? 'TTS timed out' : err.message });
+    }
+});
+
+// POST /api/invexa-agent/forecast/lightgbm
+router.post('/forecast/lightgbm', async (req, res) => {
+    try {
+        await ensurePythonAgentRunning();
+        const { periods, dailySeries } = req.body || {};
+        const safePeriods = Math.max(1, Math.min(365, parseInt(periods || 30, 10) || 30));
+        const safeSeries = Array.isArray(dailySeries)
+            ? dailySeries.slice(-365).map((d) => ({
+                date: String(d?.date || '').slice(0, 10),
+                totalSales: Math.max(0, Number(d?.totalSales) || 0)
+            })).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.date))
+            : [];
+
+        const pyRes = await fetch(`${PYTHON_BASE}/forecast/lightgbm`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Internal-Secret': INTERNAL_SECRET,
+                'X-Request-Id': req.requestId
+            },
+            body: JSON.stringify({
+                storeDbName: req.verifiedUser.storeDbName,
+                periods: safePeriods,
+                dailySeries: safeSeries
+            }),
+            signal: AbortSignal.timeout(PYTHON_TIMEOUT_MS)
+        });
+
+        const data = await pyRes.json().catch(() => ({}));
+        if (!pyRes.ok) {
+            return res.status(pyRes.status).json({ error: data.detail || data.error || 'LightGBM forecast failed' });
+        }
+        res.json(data);
+    } catch (err) {
+        const status = err.name === 'TimeoutError' ? 504 : 500;
+        res.status(status).json({ error: err.name === 'TimeoutError' ? 'LightGBM forecast timed out' : err.message });
     }
 });
 

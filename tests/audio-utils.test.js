@@ -205,4 +205,30 @@ test('voice-worklet.js and voice-agent.js syntax and AudioWorklet usage (no Scri
     assert.ok(agentCode.includes('onAuthenticatedPageVisit'), 'voice-agent.js must auto-start Hands-Free and greet on page visit');
     assert.ok(agentCode.includes('Welcome to InveXa sTacK!'), 'voice-agent.js must include automatic welcome greeting');
     assert.ok(appCode.includes("container.querySelectorAll('.analytics-tabs .tab-btn')"), 'switchAnalyticsTab must scope tab toggles to #prediction');
+
+    const analysisCode = fs.readFileSync('public/analysis.js', 'utf8');
+    const htmlCode = fs.readFileSync('public/index.html', 'utf8');
+    new vm.Script(analysisCode);
+    new vm.Script(appCode);
+    assert.ok(appCode.includes('lightgbmForecast'), 'app.js must implement LightGBM forecasting');
+    assert.ok(appCode.includes('createLightGBMForecastChart'), 'app.js must render LightGBM chart with confidence intervals');
+    assert.ok(appCode.includes('_renderTabSummary'), 'app.js must populate plain-English KPI summary banners per prediction tab');
+    assert.ok(appCode.includes('ai-insights-grid'), 'app.js must render structured ai-insights-grid cards');
+    assert.ok(appCode.includes('strategy-cards-grid'), 'app.js must render unified strategy-cards-grid cards');
+    assert.ok(!appCode.includes('Ã‚'), 'app.js must not contain UTF-8 mojibake');
+    assert.ok(appCode.includes('openReorderConfirmModal'), 'app.js must confirm stock reorder with editable default quantity');
+    assert.ok(htmlCode.includes('id="reorderConfirmModal"'), 'index.html must include reorderConfirmModal');
+    assert.ok(htmlCode.includes('id="reorderConfirmQty"'), 'index.html must include editable reorderConfirmQty');
+    assert.ok(agentCode.includes('invexaConfirmQtyInput'), 'voice-agent.js must support editable reorder quantity in confirmation popup');
+    assert.ok(appCode.includes('_getActivePredictionType'), 'app.js must derive prediction type from active analytics tab');
+    assert.ok(!appCode.includes("getElementById('predictionType')"), 'app.js must not reference removed #predictionType dropdown');
+    assert.ok(!htmlCode.includes('id="predictionType"'), 'index.html must not contain redundant #predictionType dropdown');
+    assert.ok(htmlCode.includes('insightsMetaBadge'), 'index.html must include insightsMetaBadge');
+    assert.ok(!appCode.includes("type: 'horizontalBar'"), 'app.js must not use removed Chart.js v2 horizontalBar type');
+    assert.ok(!appCode.includes('15000 * seasonalFactor'), 'app.js must not generate fake Math.random YoY chart data');
+    for (const bannerId of ['forecastsTabSummary', 'anomaliesTabSummary', 'seasonalTabSummary', 'procurementTabSummary']) {
+        assert.ok(htmlCode.includes(`id="${bannerId}"`), `index.html must include ${bannerId}`);
+    }
+    assert.ok(analysisCode.includes('calcWeekdayIndex'), 'analysis.js must use data-driven calcWeekdayIndex (Intelligence Hybrid v2)');
+    assert.ok(!analysisCode.includes('* 1.15'), 'analysis.js must not use hardcoded 1.15 weekend multiplier');
 });

@@ -104,9 +104,12 @@ class GroceryInventorySystem {
         this.renderDashboard();
         this.renderAllTables();
         this.createCharts();
-        // FIX: S4 - Restore last-used prediction model from localStorage
+        // FIX: S4 - Restore last-used prediction model from localStorage (remapping retired 'exponential' to 'lightgbm')
         const savedModel = localStorage.getItem('invexa_forecast_model');
-        if (savedModel) { const el = document.getElementById('forecastModel'); if (el) el.value = savedModel; }
+        const el = document.getElementById('forecastModel');
+        if (el) {
+            el.value = ['lightgbm', 'linear', 'sarima'].includes(savedModel) ? savedModel : 'lightgbm';
+        }
         // FIX: Task 5 - Low stock login alert (non-blocking, delayed)
         setTimeout(() => this.checkLowStockAlert(), 800);
     }
@@ -1171,7 +1174,7 @@ class GroceryInventorySystem {
                     </p>
                 </div>
                 <div class="alert-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button class="btn btn--primary btn--sm" onclick="app.executeReorder('${pid}', ${suggestedQuantity})">
+                    <button class="btn btn--primary btn--sm" onclick="app.openReorderConfirmModal('${pid}', ${suggestedQuantity}, 'email')">
                         <i class="fas fa-envelope"></i> Reorder (Email)
                     </button>
                     <button class="btn btn--sm" style="background:#10b981;color:#fff;border:none;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600;" onclick="app.markOrderReceived('${pid}', '${product.name.replace(/'/g, "\\'")}', ${suggestedQuantity})">
@@ -1216,7 +1219,7 @@ class GroceryInventorySystem {
                     <p><strong>Est. Lead Time:</strong> ${this.getSupplierLeadTime(suggestion.product.supplier)} days</p>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-                    <button class="btn btn--primary btn--sm" onclick="app.executeReorder('${pid}', ${suggestion.suggestedQuantity})" title="Send reorder email only">
+                    <button class="btn btn--primary btn--sm" onclick="app.openReorderConfirmModal('${pid}', ${suggestion.suggestedQuantity}, 'email')" title="Send reorder email only">
                         <i class="fas fa-envelope"></i>  Email Order
                     </button>
                     <button class="btn btn--sm btn--call" onclick="app.callAndEmailSupplier('${pid}', ${suggestion.suggestedQuantity})" title="AI voice call supplier + send confirmation email">
@@ -1954,23 +1957,30 @@ class GroceryInventorySystem {
             const prevRev = ts.slice(-14, -7).reduce((s, d) => s + (d.totalSales || 0), 0);
             const trendPct = prevRev > 0 ? ((recentRev - prevRev) / prevRev * 100).toFixed(1) : '0';
             const topByRev = [...products].sort((a, b) => (b.sellingPrice * (b.salesVelocity || 0)) - (a.sellingPrice * (a.salesVelocity || 0))).slice(0, 8);
-            const stockOutRisk = products.filter(p => (p.salesVelocity || 0) > 0 && Math.floor(p.currentStock / (p.salesVelocity || 1)) <= 7 && p.currentStock > 0).slice(0, 5);
-            const overstocked = products.filter(p => (p.salesVelocity || 0) > 0 && (p.currentStock / (p.salesVelocity || 1)) > 60).slice(0, 5);
-            const lowMargin = products.filter(p => p.sellingPrice > 0 && ((p.sellingPrice - (p.costPrice || 0)) / p.sellingPrice * 100) < 15).slice(0, 5);
+            const dailyRate = p => Math.max(0, (Number(p.salesVelocity) || 0) / 7);
+            const stockOutRisk = products.filter(p => {
+                const r = dailyRate(p);
+                return r > 0 && (p.currentStock / r) <= 7 && p.currentStock > 0;
+            }).slice(0, 5);
+            const overstocked = products.filter(p => {
+                const r = dailyRate(p);
+                return r > 0 && (p.currentStock / r) > 60;
+            }).slice(0, 5);
+            const lowMargin = products.filter(p => (p.costPrice || 0) > 0 && p.sellingPrice > 0 && ((p.sellingPrice - p.costPrice) / p.sellingPrice * 100) < 15).slice(0, 5);
             const nearExpiry = products.filter(p => { if (!p.expiryDate) return false; const d = (new Date(p.expiryDate) - new Date()) / 86400000; return d > 0 && d <= 30; }).slice(0, 5);
-            const f = n => 'Rs.' + (n || 0).toLocaleString('en-IN');
+            const f = n => 'Rs.' + Math.round(n || 0).toLocaleString('en-IN');
 
             const prompt = `You are an expert retail business consultant for Indian retail stores. Analyse this real inventory data and create a practical business strategy.
 
 STORE DATA:
-- Products: ${products.length} | Revenue (90d): ${f(totalRevenue)} | Week-on-Week Trend: ${trendPct}% ${parseFloat(trendPct) >= 0 ? '(growing)' : '(declining)'}
+- Products: ${products.length} | Revenue (${ts.length}d): ${f(totalRevenue)} | Week-on-Week Trend: ${trendPct}% ${parseFloat(trendPct) >= 0 ? '(growing)' : '(declining)'}
 
 TOP REVENUE DRIVERS:
-${topByRev.map(p => `- ${p.name}: ${f(p.sellingPrice)}/unit, velocity: ${p.salesVelocity || 0}/day, stock: ${p.currentStock}`).join('\n')}
+${topByRev.map(p => `- ${p.name}: ${f(p.sellingPrice)}/unit, rate: ${dailyRate(p).toFixed(1)}/day, stock: ${p.currentStock}`).join('\n')}
 
-URGENT REORDER (stockout risk): ${stockOutRisk.length > 0 ? stockOutRisk.map(p => p.name + ' (' + Math.floor(p.currentStock / (p.salesVelocity || 1)) + 'd left)').join(', ') : 'None'}
-OVERSTOCKED (capital tied up): ${overstocked.length > 0 ? overstocked.map(p => p.name + ' (' + Math.floor(p.currentStock / (p.salesVelocity || 1)) + 'd supply)').join(', ') : 'None'}
-LOW MARGIN (<15%): ${lowMargin.length > 0 ? lowMargin.map(p => p.name + ' (' + ((p.sellingPrice - (p.costPrice || 0)) / p.sellingPrice * 100).toFixed(0) + '%)').join(', ') : 'None'}
+URGENT REORDER (stockout risk): ${stockOutRisk.length > 0 ? stockOutRisk.map(p => p.name + ' (' + (p.currentStock / dailyRate(p)).toFixed(1) + 'd left)').join(', ') : 'None'}
+OVERSTOCKED (capital tied up): ${overstocked.length > 0 ? overstocked.map(p => p.name + ' (' + Math.round(p.currentStock / dailyRate(p)) + 'd supply)').join(', ') : 'None'}
+LOW MARGIN (<15%): ${lowMargin.length > 0 ? lowMargin.map(p => p.name + ' (' + ((p.sellingPrice - p.costPrice) / p.sellingPrice * 100).toFixed(0) + '%)').join(', ') : 'None'}
 NEAR EXPIRY (30d): ${nearExpiry.length > 0 ? nearExpiry.map(p => p.name).join(', ') : 'None'}
 
 Generate a business strategy with these sections:
@@ -2084,7 +2094,7 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         // Check stock
         const stock = product.currentStock ?? 0;
         if (stock <= 0) {
-            if (resultEl) resultEl.innerHTML = `<span style="color:#f59e0b;">⚠️ <strong>${product.name}</strong> is out of stock (0 units). Cannot record sale.</span>`;
+            if (resultEl) resultEl.innerHTML = `<span style="color:#f59e0b;">⚠️  <strong>${product.name}</strong> is out of stock (0 units). Cannot record sale.</span>`;
             return;
         }
 
@@ -2344,39 +2354,6 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         }
     }
 
-    async reorderProduct(id) {
-        const product = this.products.find(p => (p._id || p.id) == id);
-        if (!product) { this.showNotification('Product not found', 'error'); return; }
-
-        const suggestedQty = Math.max(product.maxStock - product.currentStock, product.minimumStock * 2);
-        const quantity = prompt(
-            `📦 Reorder: ${product.name}\n` +
-            `Current Stock: ${product.currentStock}\n` +
-            `Min Stock: ${product.minimumStock}\n` +
-            `Supplier: ${product.supplier}\n\n` +
-            `Enter reorder quantity:`,
-            suggestedQty
-        );
-
-        if (!quantity || isNaN(quantity) || parseInt(quantity) <= 0) return;
-
-        try {
-            this.showNotification('Sending reorder email to supplier...', 'info');
-            const result = await this.api('/reorder', {
-                method: 'POST',
-                body: {
-                    productId: product._id || product.id,
-                    quantity: parseInt(quantity),
-                    notes: ''
-                }
-            });
-            this.showNotification(`${result.message}`, 'success');
-            await this.refreshAllData();
-        } catch (err) {
-            this.showNotification('Reorder failed: ' + err.message, 'error');
-        }
-    }
-
     editCategory(id) {
         const category = this.categories.find(c => (c._id || c.id) == id);
         if (category) this.showCategoryModal(category);
@@ -2415,20 +2392,147 @@ Use the actual product names. Be specific and concise for a small retail owner.`
 
     reorderProduct(id) {
         const product = this.products.find(p => (p._id || p.id) == id);
-        if (product) {
-            const orderQuantity = product.maxStock - product.currentStock;
-            if (confirm(`Reorder ${orderQuantity} units of ${product.name}?`)) {
-                this.executeReorder(id, orderQuantity);
+        if (!product) { this.showNotification('Product not found', 'error'); return; }
+        const suggestedQty = Math.max(1, Math.max((product.maxStock || 0) - (product.currentStock || 0), (product.minimumStock || 5) * 2));
+        this.openReorderConfirmModal(id, suggestedQty, 'email');
+    }
+
+    openReorderConfirmModal(productId, suggestedQuantity, mode = 'email') {
+        const product = this.products.find(p => (p._id || p.id) == productId);
+        if (!product) { this.showNotification('Product not found', 'error'); return; }
+
+        const modal = document.getElementById('reorderConfirmModal');
+        if (!modal) {
+            const fallbackQty = Math.max(1, parseInt(suggestedQuantity, 10) || 1);
+            if (mode === 'call_email') return this._dispatchCallAndEmail(productId, fallbackQty, '');
+            return this.executeReorder(productId, fallbackQty);
+        }
+
+        this._bindReorderConfirmModal();
+
+        const current = Math.max(0, Number(product.currentStock) || 0);
+        const minStock = Math.max(0, Number(product.minimumStock) || 0);
+        const maxStock = Math.max(current, Number(product.maxStock) || minStock * 3 || 100);
+        const defaultQty = Math.max(1, parseInt(suggestedQuantity, 10) || Math.max(1, maxStock - current));
+        const fillToMax = Math.max(1, maxStock - current);
+        const leadTime = this.getSupplierLeadTime(product.supplier);
+
+        this._pendingReorderContext = {
+            productId: product._id || product.id,
+            product,
+            suggestedQty: defaultQty,
+            fillToMax,
+            mode
+        };
+
+        const badgeEl = document.getElementById('reorderConfirmBadge');
+        const titleEl = document.getElementById('reorderConfirmTitle');
+        const submitBtn = document.getElementById('reorderConfirmSubmitBtn');
+        if (mode === 'call_email') {
+            if (badgeEl) { badgeEl.textContent = 'AI Voice Call + Email'; badgeEl.className = 'chart-badge chart-badge--warn'; }
+            if (titleEl) titleEl.textContent = 'Confirm AI Call & Email Order';
+            if (submitBtn) submitBtn.innerHTML = '<i class="fas fa-phone"></i> Confirm Call &amp; Email';
+        } else {
+            if (badgeEl) { badgeEl.textContent = 'Email Reorder'; badgeEl.className = 'chart-badge'; }
+            if (titleEl) titleEl.textContent = 'Confirm Stock Reorder';
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Confirm &amp; Send Order';
             }
+        }
+        if (submitBtn) submitBtn.disabled = false;
+
+        document.getElementById('reorderConfirmProductName').textContent = product.name;
+        document.getElementById('reorderConfirmMeta').textContent = `Supplier: ${product.supplier || 'Default'} · Est. Lead Time: ${leadTime} days`;
+        document.getElementById('reorderConfirmCurrent').textContent = `${current} u`;
+        document.getElementById('reorderConfirmMin').textContent = `${minStock} u`;
+        document.getElementById('reorderConfirmMax').textContent = `${maxStock} u`;
+        document.getElementById('reorderConfirmSuggested').textContent = `${defaultQty} u`;
+
+        const qtyInput = document.getElementById('reorderConfirmQty');
+        qtyInput.value = String(defaultQty);
+        document.getElementById('reorderConfirmNotes').value = mode === 'call_email'
+            ? 'AI auto-reorder initiated from InveXa sTacK dashboard'
+            : 'Auto reorder from inventory system';
+
+        const btnSug = document.getElementById('reorderPresetSuggested');
+        const btnMax = document.getElementById('reorderPresetMax');
+        if (btnSug) btnSug.textContent = `Suggested (${defaultQty})`;
+        if (btnMax) btnMax.textContent = `Fill to Max (${fillToMax})`;
+
+        this._updateReorderModalCost();
+        modal.classList.remove('hidden');
+        setTimeout(() => { qtyInput.focus(); qtyInput.select(); }, 40);
+    }
+
+    _bindReorderConfirmModal() {
+        const form = document.getElementById('reorderConfirmForm');
+        if (!form || form.dataset.bound === '1') return;
+        form.dataset.bound = '1';
+
+        const qtyInput = document.getElementById('reorderConfirmQty');
+        const adjustQty = (nextVal) => {
+            qtyInput.value = String(Math.max(1, Math.min(100000, Math.round(nextVal))));
+            this._updateReorderModalCost();
+        };
+
+        qtyInput.addEventListener('input', () => this._updateReorderModalCost());
+        document.getElementById('reorderQtyMinusBtn')?.addEventListener('click', () => adjustQty((parseInt(qtyInput.value, 10) || 1) - 10));
+        document.getElementById('reorderQtyPlusBtn')?.addEventListener('click', () => adjustQty((parseInt(qtyInput.value, 10) || 0) + 10));
+        document.getElementById('reorderPresetSuggested')?.addEventListener('click', () => adjustQty(this._pendingReorderContext?.suggestedQty || 1));
+        document.getElementById('reorderPresetPlus50')?.addEventListener('click', () => adjustQty(Math.ceil((this._pendingReorderContext?.suggestedQty || 1) * 1.5)));
+        document.getElementById('reorderPresetMax')?.addEventListener('click', () => adjustQty(this._pendingReorderContext?.fillToMax || 1));
+
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            this._submitConfirmedReorder();
+        });
+    }
+
+    _updateReorderModalCost() {
+        const costEl = document.getElementById('reorderEstCost');
+        const qtyInput = document.getElementById('reorderConfirmQty');
+        if (!costEl || !qtyInput) return;
+        const qty = Math.max(0, parseInt(qtyInput.value, 10) || 0);
+        const unitCost = Number(this._pendingReorderContext?.product?.costPrice) || 0;
+        costEl.textContent = unitCost > 0 ? `Est. Cost: ${this._formatINR(qty * unitCost)}` : '';
+    }
+
+    async _submitConfirmedReorder() {
+        const ctx = this._pendingReorderContext;
+        if (!ctx) return;
+
+        const qtyInput = document.getElementById('reorderConfirmQty');
+        const notesInput = document.getElementById('reorderConfirmNotes');
+        const submitBtn = document.getElementById('reorderConfirmSubmitBtn');
+        const qty = parseInt(qtyInput?.value, 10);
+        if (!Number.isFinite(qty) || qty < 1) {
+            this.showNotification('Please enter a valid quantity (at least 1 unit).', 'error');
+            qtyInput?.focus();
+            return;
+        }
+        const notes = (notesInput?.value || '').trim();
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+        }
+
+        document.getElementById('reorderConfirmModal')?.classList.add('hidden');
+        this._pendingReorderContext = null;
+
+        if (ctx.mode === 'call_email') {
+            await this._dispatchCallAndEmail(ctx.productId, qty, notes);
+        } else {
+            await this.executeReorder(ctx.productId, qty, notes);
         }
     }
 
-    async executeReorder(productId, quantity) {
+    async executeReorder(productId, quantity, notes = 'Auto reorder from inventory system') {
         try {
-            this.showNotification('Sending reorder email to supplier...', 'info');
+            this.showNotification(`Sending reorder email for ${quantity} units...`, 'info');
             const result = await this.api('/reorder', {
                 method: 'POST',
-                body: { productId, quantity, notes: 'Auto reorder from inventory system' }
+                body: { productId, quantity, notes }
             });
             this.showNotification(`${result.message}`, 'success');
             await this.refreshAllData();
@@ -2438,33 +2542,21 @@ Use the actual product names. Be specific and concise for a small retail owner.`
     }
 
     async callAndEmailSupplier(productId, suggestedQty) {
+        this.openReorderConfirmModal(productId, suggestedQty, 'call_email');
+    }
+
+    async _dispatchCallAndEmail(productId, quantity, notes = 'AI auto-reorder initiated from InveXa sTacK dashboard') {
         const product = this.products.find(p => (p._id || p.id) == productId);
         if (!product) { this.showNotification('Product not found', 'error'); return; }
 
-        // Ask for quantity confirmation with a prompt
-        const qtyStr = prompt(
-            `📞 AI Voice Call + Email Reorder\n\n` +
-            `Product:   ${product.name}\n` +
-            `Supplier:  ${product.supplier}\n` +
-            `Current Stock: ${product.currentStock} units\n\n` +
-            `The AI will:\n` +
-            `  1. Call the supplier on their registered phone\n` +
-            `  2. Negotiate the order (handles partial stock automatically)\n` +
-            `  3. Send a confirmation email with order details\n\n` +
-            `Enter quantity to request:`,
-            suggestedQty
-        );
-        if (!qtyStr || isNaN(qtyStr) || parseInt(qtyStr) <= 0) return;
-        const quantity = parseInt(qtyStr);
-
         try {
-            this.showNotification('📞 Dispatching AI voice call to supplier...', 'info');
+            this.showNotification(`📞 Dispatching AI voice call (${quantity} units) to supplier...`, 'info');
             const result = await this.api('/voice-call', {
                 method: 'POST',
                 body: {
                     productId: product._id || product.id,
                     quantity,
-                    notes: 'AI auto-reorder initiated from InveXa sTacK dashboard'
+                    notes: notes || 'AI auto-reorder initiated from InveXa sTacK dashboard'
                 }
             });
 
@@ -2739,12 +2831,24 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         }
     }
 
+    _getActivePredictionType() {
+        const activeTab = document.querySelector('#prediction .analytics-tabs .tab-btn.active')?.dataset?.tab;
+        const map = {
+            forecasts: 'sales',
+            anomalies: 'anomaly',
+            seasonal: 'seasonal',
+            procurement: 'procurement',
+            strategy: 'strategy'
+        };
+        return map[activeTab] || 'sales';
+    }
+
     // Advanced Analytics methods
     async runAdvancedAnalytics() {
-        const period = parseInt(document.getElementById('predictionPeriod').value) || 30;
-        const type = document.getElementById('predictionType').value || 'sales';
-        const aggregation = document.getElementById('aggregationLevel').value || 'weekly';
-        const model = document.getElementById('forecastModel').value || 'sarima';
+        const period = parseInt(document.getElementById('predictionPeriod')?.value, 10) || 30;
+        const type = this._getActivePredictionType();
+        const aggregation = document.getElementById('aggregationLevel')?.value || 'weekly';
+        const model = document.getElementById('forecastModel')?.value || 'lightgbm';
 
         this.showNotification('Fetching real sales data & running forecasts...', 'info');
 
@@ -2783,7 +2887,7 @@ Use the actual product names. Be specific and concise for a small retail owner.`
             this._computedSeasonalMultipliers = this._computeRealSeasonalMultipliers();
 
             this.performHistoricalAggregation(aggregation);
-            this.createAdvancedCharts(period, type, model);
+            await this.createAdvancedCharts(period, type, model);
             this.generateDynamicStrategy();
             this.generateAdvancedInsights(period, type, aggregation, model);
 
@@ -2817,6 +2921,14 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         });
         const targetContent = document.getElementById(`${tabName}-tab`);
         if (targetContent) targetContent.classList.add('active');
+
+        requestAnimationFrame(() => {
+            Object.values(this.charts || {}).forEach(chart => {
+                if (chart && typeof chart.resize === 'function') {
+                    try { chart.resize(); } catch (_) { }
+                }
+            });
+        });
     }
 
     performHistoricalAggregation(level) {
@@ -2876,71 +2988,202 @@ Use the actual product names. Be specific and concise for a small retail owner.`
     }
 
 
-    createAdvancedCharts(period, type, model) {
-        // FIX: Task 4a - Create ALL tab charts, not just the active tab.
-        // Wrap each in try-catch so one failure doesn't block the rest.
-        try { this.createForecastCharts(period, model); } catch (e) { console.warn('Forecast charts:', e.message); }
+    _formatINR(val) {
+        const num = Number(val) || 0;
+        return '₹' + Math.round(num).toLocaleString('en-IN');
+    }
+
+    _renderTabSummary(containerId, pills) {
+        const el = document.getElementById(containerId);
+        if (!el) return;
+        el.innerHTML = (pills || []).map(p => `
+            <div class="summary-kpi-pill">
+                <span class="kpi-label">${p.label}</span>
+                <span class="kpi-value" style="${p.color ? `color:${p.color};` : ''}">${p.value}</span>
+                <span class="kpi-note">${p.note || ''}</span>
+            </div>
+        `).join('');
+    }
+
+    async createAdvancedCharts(period, type, model) {
+        // Create ALL tab charts; await forecast chart so LightGBM API predictions complete before summary/export.
+        try { await this.createForecastCharts(period, model); } catch (e) { console.warn('Forecast charts:', e.message); }
         try { this.createAnomalyCharts(); } catch (e) { console.warn('Anomaly charts:', e.message); }
         try { this.createSeasonalCharts(); } catch (e) { console.warn('Seasonal charts:', e.message); }
         try { this.createProcurementCharts(); } catch (e) { console.warn('Procurement charts:', e.message); }
     }
 
-    createForecastCharts(period, model) {
-        // Route to the correct forecast model based on user selection
+    async createForecastCharts(period, model) {
+        let forecastSeries = [];
+        let modelTitle = 'LightGBM AI';
+        // Route to one of our 3 promoted models: LightGBM (ML Trees), Linear Regression (OLS), SARIMA v2 (Seasonal)
         switch (model) {
-            case 'exponential':
-                this.createExponentialSmoothingChart(period);
-                break;
             case 'linear':
-                this.createLinearForecastChart(period);
+                forecastSeries = this.createLinearForecastChart(period) || [];
+                modelTitle = 'Linear Regression';
                 break;
             case 'sarima':
+            case 'exponential':
+                forecastSeries = this.createSARIMAForecastChart(period) || [];
+                modelTitle = 'SARIMA v2';
+                break;
+            case 'lightgbm':
             default:
-                this.createSARIMAForecastChart(period);
+                forecastSeries = (await this.createLightGBMForecastChart(period)) || [];
+                modelTitle = 'LightGBM AI';
                 break;
         }
-        this.createInventoryPredictionChart(period);
+        const urgentCount = this.createInventoryPredictionChart(period) || 0;
         this.createHistoricalAggregationChart();
-        this.createDemandPredictionChart(period);
+        const topDemandItem = this.createDemandPredictionChart(period);
+
+        const salesData = this.realSalesTimeSeries || this.extendedSalesData || this.salesData || [];
+        const past30 = salesData.slice(-30);
+        const pastDailyAvg = past30.length > 0 ? past30.reduce((s, d) => s + (d.totalSales || 0), 0) / past30.length : 0;
+        const predTotal = forecastSeries.reduce((s, v) => s + (Number(v) || 0), 0);
+        const predAvg = forecastSeries.length > 0 ? predTotal / forecastSeries.length : 0;
+        const pctDiff = pastDailyAvg > 0 ? ((predAvg - pastDailyAvg) / pastDailyAvg) * 100 : 0;
+        this._lastActiveForecast = {
+            model,
+            modelTitle,
+            period,
+            predTotal,
+            predAvg,
+            pastDailyAvg,
+            pctDiff,
+            urgentCount
+        };
+
+        this._renderTabSummary('forecastsTabSummary', [
+            {
+                label: `Predicted ${period}d Revenue`,
+                value: this._formatINR(predTotal),
+                note: `Model: ${modelTitle}`
+            },
+            {
+                label: 'Expected Daily Avg',
+                value: this._formatINR(predAvg),
+                note: `Past 30d avg: ${this._formatINR(pastDailyAvg)}`
+            },
+            {
+                label: 'Projected Pace Change',
+                value: `${pctDiff >= 0 ? '+' : ''}${pctDiff.toFixed(1)}%`,
+                color: pctDiff >= 0 ? '#10b981' : '#ef4444',
+                note: pctDiff >= 0 ? 'Trending higher than recent 30d' : 'Slightly slower than recent 30d'
+            },
+            {
+                label: 'Urgent Stockout Risk (<7d)',
+                value: `${urgentCount} items`,
+                color: urgentCount > 0 ? '#ef4444' : '#10b981',
+                note: topDemandItem ? `Top mover: ${topDemandItem}` : 'Check Stockout Runway'
+            }
+        ]);
+    }
+
+    async lightgbmForecast(salesData, period) {
+        const token = localStorage.getItem('invexa_token');
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        const res = await fetch(`${API_BASE}/invexa-agent/forecast/lightgbm`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                periods: period,
+                dailySeries: (salesData || []).map(d => ({ date: d.date, totalSales: d.totalSales || 0 }))
+            })
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || `LightGBM HTTP ${res.status}`);
+        }
+        return res.json();
+    }
+
+    async createLightGBMForecastChart(period) {
+        const ctx = document.getElementById('salesForecastChart');
+        if (!ctx) return [];
+
+        const salesData = this.realSalesTimeSeries || this.extendedSalesData || this.salesData || [];
+        if (salesData.length === 0) return [];
+        const historicalSales = salesData.map(d => d.totalSales);
+
+        try {
+            const lgb = await this.lightgbmForecast(salesData, period);
+            this._lastLightGBMForecast = lgb;
+            const pts = lgb.point || [];
+            const label = lgb.modelUsed === 'lightgbm'
+                ? 'LightGBM AI Forecast (80% Interval)'
+                : 'LightGBM AI Forecast (Cold-Start Fallback)';
+            this._renderForecastChart(
+                ctx,
+                salesData,
+                historicalSales,
+                pts,
+                period,
+                label,
+                '#10b981',
+                'rgba(16,185,129,0.12)',
+                { low: lgb.low, high: lgb.high }
+            );
+            return pts;
+        } catch (err) {
+            console.warn('LightGBM service fallback to Linear Regression:', err.message);
+            const fallback = this.linearRegressionForecast(historicalSales, period);
+            this._renderForecastChart(
+                ctx,
+                salesData,
+                historicalSales,
+                fallback,
+                period,
+                'LightGBM Fallback (Linear Regression)',
+                '#8b5cf6',
+                'rgba(139,92,246,0.1)'
+            );
+            return fallback;
+        }
     }
 
     createSARIMAForecastChart(period) {
         const ctx = document.getElementById('salesForecastChart');
-        if (!ctx) return;
+        if (!ctx) return [];
 
         const salesData = this.realSalesTimeSeries || this.extendedSalesData || this.salesData || [];
-        if (salesData.length === 0) return;
+        if (salesData.length === 0) return [];
         const historicalSales = salesData.map(d => d.totalSales);
         const forecast = this.sarimaForecast(historicalSales, period);
-        this._renderForecastChart(ctx, salesData, historicalSales, forecast, period, 'SARIMA Sales Forecast', '#ef4444', 'rgba(239,68,68,0.1)');
+        this._renderForecastChart(ctx, salesData, historicalSales, forecast, period, 'SARIMA v2 Seasonal Forecast', '#ef4444', 'rgba(239,68,68,0.1)');
+        return forecast;
     }
 
-    // - -- - Exponential Smoothing Chart - -- -
+    // - -- - Exponential Smoothing Chart (retained for legacy callers, uses damped additive v2) - -- -
     createExponentialSmoothingChart(period) {
         const ctx = document.getElementById('salesForecastChart');
-        if (!ctx) return;
+        if (!ctx) return [];
 
         const salesData = this.realSalesTimeSeries || this.extendedSalesData || this.salesData || [];
-        if (salesData.length === 0) return;
+        if (salesData.length === 0) return [];
         const historicalSales = salesData.map(d => d.totalSales);
         const forecast = this.exponentialSmoothingForecast(historicalSales, period);
-        this._renderForecastChart(ctx, salesData, historicalSales, forecast, period, 'Holt-Winters Exponential Smoothing', '#e67e22', 'rgba(230,126,34,0.1)');
+        this._renderForecastChart(ctx, salesData, historicalSales, forecast, period, 'Damped Additive Holt-Winters v2', '#e67e22', 'rgba(230,126,34,0.1)');
+        return forecast;
     }
 
     // - -- - Linear Regression Chart - -- -
     createLinearForecastChart(period) {
         const ctx = document.getElementById('salesForecastChart');
-        if (!ctx) return;
+        if (!ctx) return [];
 
         const salesData = this.realSalesTimeSeries || this.extendedSalesData || this.salesData || [];
-        if (salesData.length === 0) return;
+        if (salesData.length === 0) return [];
         const historicalSales = salesData.map(d => d.totalSales);
         const forecast = this.linearRegressionForecast(historicalSales, period);
         this._renderForecastChart(ctx, salesData, historicalSales, forecast, period, 'Linear Regression Forecast', '#8b5cf6', 'rgba(139,92,246,0.1)');
+        return forecast;
     }
 
-    // - -- - Shared forecast chart renderer - -- -
-    _renderForecastChart(ctx, salesData, historicalSales, forecast, period, modelLabel, fgColor, bgColor) {
+    // - -- - Shared forecast chart renderer (with optional confidence intervals) - -- -
+    _renderForecastChart(ctx, salesData, historicalSales, forecast, period, modelLabel, fgColor, bgColor, bounds = null) {
         const labels = [];
         const lastDate = new Date(salesData[salesData.length - 1].date);
 
@@ -2959,7 +3202,47 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         }
 
         const historicalData = historicalSales.slice(-showDays);
-        const forecastData = [...Array(historicalData.length).fill(null), ...forecast];
+        const pad = Array(historicalData.length).fill(null);
+        const forecastData = [...pad, ...forecast];
+
+        const datasets = [{
+            label: 'Historical Sales',
+            data: historicalData,
+            borderColor: 'rgb(75, 192, 192)',
+            backgroundColor: 'rgba(75, 192, 192, 0.1)',
+            tension: 0.3, fill: true, pointRadius: 1
+        }, {
+            label: modelLabel,
+            data: forecastData,
+            borderColor: fgColor,
+            backgroundColor: bgColor,
+            borderDash: [5, 5],
+            tension: 0.3, fill: !bounds, pointRadius: 2
+        }];
+
+        if (bounds && Array.isArray(bounds.high) && Array.isArray(bounds.low)) {
+            datasets.push({
+                label: 'Upper 90%',
+                data: [...pad, ...bounds.high],
+                borderColor: 'rgba(16,185,129,0.28)',
+                borderWidth: 1,
+                borderDash: [3, 3],
+                fill: false,
+                pointRadius: 0,
+                tension: 0.3
+            });
+            datasets.push({
+                label: 'Lower 10%',
+                data: [...pad, ...bounds.low],
+                borderColor: 'rgba(16,185,129,0.28)',
+                backgroundColor: 'rgba(16,185,129,0.08)',
+                borderWidth: 1,
+                borderDash: [3, 3],
+                fill: '-1',
+                pointRadius: 0,
+                tension: 0.3
+            });
+        }
 
         if (this.charts.salesForecastChart) {
             this.charts.salesForecastChart.destroy();
@@ -2967,128 +3250,145 @@ Use the actual product names. Be specific and concise for a small retail owner.`
 
         this.charts.salesForecastChart = new Chart(ctx, {
             type: 'line',
-            data: {
-                labels: labels,
-                datasets: [{
-                    label: 'Historical Sales',
-                    data: historicalData,
-                    borderColor: 'rgb(75, 192, 192)',
-                    backgroundColor: 'rgba(75, 192, 192, 0.1)',
-                    tension: 0.3, fill: true, pointRadius: 1
-                }, {
-                    label: modelLabel,
-                    data: forecastData,
-                    borderColor: fgColor,
-                    backgroundColor: bgColor,
-                    borderDash: [5, 5],
-                    tension: 0.3, fill: true, pointRadius: 2
-                }]
-            },
+            data: { labels, datasets },
             options: {
                 responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
                 plugins: {
-                    title: { display: true, text: modelLabel },
-                    tooltip: { callbacks: { label: c => `${c.dataset.label}: ₹${(c.raw || 0).toLocaleString('en-IN')}` } }
+                    title: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: c => c.raw == null ? null : `${c.dataset.label}: ${this._formatINR(c.raw)}`
+                        }
+                    }
                 },
                 scales: {
-                    y: { beginAtZero: true, ticks: { callback: v => '₹' + v.toLocaleString('en-IN') } }
+                    x: { ticks: { maxTicksLimit: 10 } },
+                    y: { beginAtZero: true, ticks: { callback: v => this._formatINR(v) } }
                 }
             }
         });
     }
 
+    _olsLine(values) {
+        const n = values.length;
+        if (n === 0) return { slope: 0, intercept: 0 };
+        if (n === 1) return { slope: 0, intercept: values[0] };
+        const sumX = (n * (n - 1)) / 2;
+        const sumY = values.reduce((a, b) => a + b, 0);
+        let sumXY = 0;
+        let sumXX = 0;
+        for (let i = 0; i < n; i++) {
+            sumXY += i * values[i];
+            sumXX += i * i;
+        }
+        const denom = n * sumXX - sumX * sumX;
+        const slope = denom === 0 ? 0 : (n * sumXY - sumX * sumY) / denom;
+        const intercept = (sumY - slope * sumX) / n;
+        return { slope, intercept };
+    }
+
+    // Promoted SARIMA v2 (validated in prediction/: 81.55% accuracy at 30d, -0.0008 bias, LOW overfitting)
     sarimaForecast(data, periods) {
-        const n = data.length;
-        if (n < 8) return Array(periods).fill(0);
-        const seasonalPeriod = 7; // Weekly seasonality
-
-        // Calculate moving averages (7-day)
-        const ma = [];
-        for (let i = 6; i < n; i++) {
-            ma.push(data.slice(i - 6, i + 1).reduce((a, b) => a + b, 0) / 7);
+        const vals = (data || []).map(v => Math.max(0, Number(v) || 0));
+        const n = vals.length;
+        if (n === 0 || periods <= 0) return Array(Math.max(0, periods)).fill(0);
+        if (n < 8) {
+            const avg = Math.round((vals.reduce((a, b) => a + b, 0) / n) * 100) / 100;
+            return Array(periods).fill(avg);
         }
 
-        // Calculate seasonal ratios (guard against division by zero)
-        const seasonal = [];
-        for (let i = seasonalPeriod; i < n; i++) {
-            const prev = data[i - seasonalPeriod];
-            seasonal.push(prev > 0 ? data[i] / prev : 1.0);
-        }
-        const validSeasonal = seasonal.filter(v => isFinite(v) && !isNaN(v) && v > 0);
-        const avgSeasonal = validSeasonal.length > 0 ? validSeasonal.reduce((a, b) => a + b, 0) / validSeasonal.length : 1.0;
+        const seasonLen = 7;
+        const recentWindow = vals.slice(-Math.min(28, n));
+        const recentMean = recentWindow.reduce((a, b) => a + b, 0) / recentWindow.length;
 
-        // Trend from moving averages
-        const trend = [];
-        for (let i = 1; i < ma.length; i++) {
-            trend.push(ma[i] - ma[i - 1]);
+        const bucketRatios = Array.from({ length: seasonLen }, () => []);
+        const lookbackStart = Math.max(seasonLen, n - 180);
+        for (let t = lookbackStart; t < n; t++) {
+            const localAvg = vals.slice(t - seasonLen, t).reduce((a, b) => a + b, 0) / seasonLen;
+            if (localAvg > 1e-6) {
+                const ratio = Math.min(1.5, Math.max(0.6, vals[t] / localAvg));
+                bucketRatios[t % seasonLen].push(ratio);
+            }
         }
-        const validTrend = trend.filter(v => isFinite(v) && !isNaN(v));
-        const avgTrend = validTrend.length > 0 ? validTrend.reduce((a, b) => a + b, 0) / validTrend.length : 0;
 
-        // Generate forecast
+        const rawSf = bucketRatios.map(b => (b.length > 0 ? b.reduce((a, c) => a + c, 0) / b.length : 1.0));
+        const sfMean = rawSf.reduce((a, b) => a + b, 0) / seasonLen;
+        let weekdaySf = rawSf.map(r => Math.min(1.35, Math.max(0.7, sfMean > 0 ? r / sfMean : 1.0)));
+        const normMean = weekdaySf.reduce((a, b) => a + b, 0) / seasonLen;
+        weekdaySf = weekdaySf.map(r => r / normMean);
+
+        const shrink = Math.min(1.0, Math.max(0.0, (n - 14) / 70.0)) * 0.7;
+        weekdaySf = weekdaySf.map(r => 1.0 + shrink * (r - 1.0));
+
+        const trendWin = vals.slice(-Math.min(90, n));
+        let { slope } = this._olsLine(trendWin);
+        const maxStepSlope = 0.02 * Math.max(recentMean, 1.0);
+        slope = Math.max(-maxStepSlope, Math.min(maxStepSlope, slope));
+        const phi = 0.90;
+
+        const last14 = vals.slice(-Math.min(14, n));
+        const mean14 = last14.reduce((a, b) => a + b, 0) / last14.length;
+        const baseLevel = 0.5 * recentMean + 0.5 * mean14;
+
         const forecast = [];
-        const nonZero = data.filter(v => v > 0);
-        let lastValue = nonZero.length > 0 ? nonZero[nonZero.length - 1] : 0;
-        if (lastValue === 0 && ma.length > 0) lastValue = ma[ma.length - 1];
-
-        for (let i = 0; i < periods; i++) {
-            const seasonalIndex = i % seasonalPeriod;
-            const sf = (seasonal[seasonalIndex] && isFinite(seasonal[seasonalIndex]) && seasonal[seasonalIndex] > 0)
-                ? seasonal[seasonalIndex] : avgSeasonal;
-            lastValue = lastValue * sf + avgTrend;
-            forecast.push(Math.max(0, Math.round(lastValue * 100) / 100));
+        let cumDamp = 0;
+        for (let i = 1; i <= periods; i++) {
+            cumDamp += Math.pow(phi, i);
+            const trendLevel = baseLevel + 0.5 * slope * cumDamp;
+            const sf = weekdaySf[(n + i - 1) % seasonLen];
+            forecast.push(Math.round(Math.max(0, trendLevel * sf) * 100) / 100);
         }
-
         return forecast;
     }
 
-    // - -- - Exponential Smoothing (Holt-Winters Triple) - -- -
+    // Damped Additive Holt-Winters v2 (replaces unstable week-1 multiplicative v1)
     exponentialSmoothingForecast(data, periods) {
-        const n = data.length;
-        if (n < 8) return Array(periods).fill(0);
-
-        const seasonLength = 7; // weekly cycle
-        const alpha = 0.3; // level smoothing
-        const beta = 0.1; // trend smoothing
-        const gamma = 0.2; // seasonal smoothing
-
-        // Initialise level, trend, seasonal
-        const firstWeek = data.slice(0, seasonLength);
-        const secondWeek = data.slice(seasonLength, seasonLength * 2);
-        let level = firstWeek.reduce((s, v) => s + v, 0) / seasonLength;
-        let trend = 0;
-        if (secondWeek.length === seasonLength) {
-            const secondAvg = secondWeek.reduce((s, v) => s + v, 0) / seasonLength;
-            trend = (secondAvg - level) / seasonLength;
+        const vals = (data || []).map(v => Math.max(0, Number(v) || 0));
+        const n = vals.length;
+        if (n === 0 || periods <= 0) return Array(Math.max(0, periods)).fill(0);
+        if (n < 14) {
+            const avg = Math.round((vals.reduce((a, b) => a + b, 0) / n) * 100) / 100;
+            return Array(periods).fill(avg);
         }
 
-        // Initial seasonal indices
-        const seasonals = [];
-        for (let i = 0; i < seasonLength; i++) {
-            seasonals[i] = level > 0 ? firstWeek[i] / level : 1.0;
-        }
+        const seasonLen = 7;
+        const alpha = 0.14, beta = 0.03, gamma = 0.10, phi = 0.88;
+        const initSlice = vals.slice(0, Math.min(n, 28));
+        let level = initSlice.reduce((a, b) => a + b, 0) / initSlice.length;
 
-        // Smooth through historical data
+        const nInitWeeks = Math.max(1, Math.floor(initSlice.length / seasonLen));
+        let seasonals = Array(seasonLen).fill(0);
+        for (let w = 0; w < nInitWeeks; w++) {
+            const wk = initSlice.slice(w * seasonLen, (w + 1) * seasonLen);
+            const wkMean = wk.reduce((a, b) => a + b, 0) / wk.length;
+            wk.forEach((v, j) => { seasonals[j] += (v - wkMean) / nInitWeeks; });
+        }
+        const sMean = seasonals.reduce((a, b) => a + b, 0) / seasonLen;
+        seasonals = seasonals.map(s => s - sMean);
+
+        const { slope: initSlope } = this._olsLine(initSlice);
+        const maxSlope = 0.02 * Math.max(level, 1.0);
+        let trend = Math.max(-maxSlope, Math.min(maxSlope, initSlope));
+
         for (let t = 0; t < n; t++) {
-            const si = t % seasonLength;
-            const val = data[t];
+            const si = t % seasonLen;
             const prevLevel = level;
-            const s = seasonals[si] || 1;
-
-            // Update level
-            level = alpha * (s > 0 ? val / s : val) + (1 - alpha) * (prevLevel + trend);
-            // Update trend
-            trend = beta * (level - prevLevel) + (1 - beta) * trend;
-            // Update seasonal
-            seasonals[si] = gamma * (level > 0 ? val / level : 1) + (1 - gamma) * s;
+            const prevS = seasonals[si];
+            level = alpha * (vals[t] - prevS) + (1 - alpha) * (prevLevel + phi * trend);
+            trend = beta * (level - prevLevel) + (1 - beta) * phi * trend;
+            seasonals[si] = gamma * (vals[t] - level) + (1 - gamma) * prevS;
         }
+        const finalSMean = seasonals.reduce((a, b) => a + b, 0) / seasonLen;
+        seasonals = seasonals.map(s => s - finalSMean);
 
-        // Generate forecast
         const forecast = [];
+        let cumPhi = 0;
         for (let i = 1; i <= periods; i++) {
-            const si = (n + i - 1) % seasonLength;
-            const predicted = (level + trend * i) * (seasonals[si] || 1);
-            forecast.push(Math.max(0, Math.round(predicted * 100) / 100));
+            cumPhi += Math.pow(phi, i);
+            const si = (n + i - 1) % seasonLen;
+            forecast.push(Math.round(Math.max(0, level + trend * cumPhi + seasonals[si]) * 100) / 100);
         }
         return forecast;
     }
@@ -3097,9 +3397,18 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         const ctx = document.getElementById('historicalAggregationChart');
         if (!ctx) return;
 
-        const aggregated = this.aggregatedData || this.aggregateSalesData('weekly');
-        const labels = Object.keys(aggregated).slice(-12); // Last 12 periods
-        const sales = labels.map(key => aggregated[key].totalSales);
+        const level = document.getElementById('aggregationLevel')?.value || 'weekly';
+        const aggregated = this.aggregateSalesData(level);
+        this.aggregatedData = aggregated;
+        const keys = Object.keys(aggregated).sort().slice(-14);
+        const sales = keys.map(key => Math.round(aggregated[key].totalSales));
+        const ma3 = sales.map((_, idx) => {
+            const win = sales.slice(Math.max(0, idx - 2), idx + 1);
+            return Math.round(win.reduce((a, b) => a + b, 0) / win.length);
+        });
+
+        const badge = document.getElementById('badgeHistoricalAggregation');
+        if (badge) badge.textContent = level.charAt(0).toUpperCase() + level.slice(1);
 
         if (this.charts.historicalAggregationChart) {
             this.charts.historicalAggregationChart.destroy();
@@ -3108,55 +3417,106 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         this.charts.historicalAggregationChart = new Chart(ctx, {
             type: 'bar',
             data: {
-                labels: labels,
+                labels: keys,
                 datasets: [{
-                    label: 'Aggregated Sales',
+                    label: `${level.charAt(0).toUpperCase() + level.slice(1)} Sales`,
                     data: sales,
-                    backgroundColor: 'rgba(54, 162, 235, 0.6)',
-                    borderColor: 'rgba(54, 162, 235, 1)',
-                    borderWidth: 1
+                    backgroundColor: 'rgba(59, 130, 246, 0.55)',
+                    borderColor: 'rgba(59, 130, 246, 1)',
+                    borderWidth: 1,
+                    borderRadius: 6
+                }, {
+                    type: 'line',
+                    label: '3-Period Moving Avg',
+                    data: ma3,
+                    borderColor: '#f59e0b',
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    tension: 0.3,
+                    pointRadius: 2
                 }]
             },
             options: {
                 responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Historical Sales Aggregation'
-                    }
+                    title: { display: false },
+                    tooltip: { callbacks: { label: c => `${c.dataset.label}: ${this._formatINR(c.raw)}` } }
                 },
                 scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            callback: function (value) {
-                                return '₹' + value.toLocaleString('en-IN');
-                            }
-                        }
-                    }
+                    x: { ticks: { maxTicksLimit: 8 } },
+                    y: { beginAtZero: true, ticks: { callback: v => this._formatINR(v) } }
                 }
             }
         });
     }
 
     createAnomalyCharts() {
-        this.createAnomalyDetectionChart();
-        this.createOutlierAnalysisChart();
+        const stats = this.createAnomalyDetectionChart();
+        const peakDrop = this.createOutlierAnalysisChart();
         this.createTrendDeviationChart();
         this.createConfidenceIntervalsChart();
+
+        const salesData = this.extendedSalesData || this.salesData || [];
+        const vals = salesData.map(d => Number(d.totalSales) || 0);
+        const avg = vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+        const std = vals.length > 1 ? Math.sqrt(vals.reduce((s, v) => s + Math.pow(v - avg, 2), 0) / vals.length) : 0;
+        const lowBand = Math.max(0, avg - 2 * std);
+        const highBand = avg + 2 * std;
+
+        this._renderTabSummary('anomaliesTabSummary', [
+            {
+                label: 'Unusual Days Flagged',
+                value: `${stats ? stats.count : 0} of ${vals.length} days`,
+                color: stats && stats.count > 0 ? '#f59e0b' : '#10b981',
+                note: 'Outside mean ± 2σ normal range'
+            },
+            {
+                label: 'Normal Daily Revenue',
+                value: `${this._formatINR(lowBand)} – ${this._formatINR(highBand)}`,
+                note: `Daily average: ${this._formatINR(avg)}`
+            },
+            {
+                label: 'Highest Sales Spike',
+                value: peakDrop?.topSpike ? `${peakDrop.topSpike.date} (+${peakDrop.topSpike.pct.toFixed(0)}%)` : 'None',
+                color: '#10b981',
+                note: peakDrop?.topSpike ? this._formatINR(peakDrop.topSpike.val) : 'No abnormal spike'
+            },
+            {
+                label: 'Biggest Sales Drop',
+                value: peakDrop?.topDrop ? `${peakDrop.topDrop.date} (${peakDrop.topDrop.pct.toFixed(0)}%)` : 'None',
+                color: peakDrop?.topDrop ? '#ef4444' : '#10b981',
+                note: peakDrop?.topDrop ? this._formatINR(peakDrop.topDrop.val) : 'No abnormal dip'
+            }
+        ]);
     }
 
     createAnomalyDetectionChart() {
         const ctx = document.getElementById('anomalyDetectionChart');
-        if (!ctx) return;
+        if (!ctx) return { count: 0 };
 
-        const salesData = this.extendedSalesData || this.salesData;
-        const data = salesData.map(d => d.totalSales);
-        const anomalies = this.detectAnomalies(data);
+        const allData = this.extendedSalesData || this.salesData || [];
+        const allVals = allData.map(d => Number(d.totalSales) || 0);
+        const mean = allVals.length > 0 ? allVals.reduce((a, b) => a + b, 0) / allVals.length : 0;
+        const std = allVals.length > 1 ? Math.sqrt(allVals.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / allVals.length) : 0;
+        const upper = mean + 2 * std;
+        const lower = Math.max(0, mean - 2 * std);
 
-        const labels = salesData.map(d => new Date(d.date).toLocaleDateString());
-        const normalData = data.map((val, index) => anomalies[index] ? null : val);
-        const anomalyData = data.map((val, index) => anomalies[index] ? val : null);
+        const viewSlice = allData.slice(-90);
+        const viewVals = viewSlice.map(d => Number(d.totalSales) || 0);
+        const anomalies = viewVals.map(v => v > upper || v < lower);
+        const labels = viewSlice.map(d => new Date(d.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }));
+
+        const spikeData = viewVals.map(v => v > upper ? v : null);
+        const dipData = viewVals.map(v => v < lower ? v : null);
+        const totalFlagged = allVals.filter(v => std > 0 && Math.abs((v - mean) / std) > 2.0).length;
+
+        const badge = document.getElementById('badgeAnomalyDetection');
+        if (badge) {
+            badge.textContent = `${totalFlagged} flagged`;
+            badge.className = `chart-badge ${totalFlagged > 0 ? 'chart-badge--warn' : 'chart-badge--ok'}`;
+        }
 
         if (this.charts.anomalyDetectionChart) {
             this.charts.anomalyDetectionChart.destroy();
@@ -3165,18 +3525,43 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         this.charts.anomalyDetectionChart = new Chart(ctx, {
             type: 'line',
             data: {
-                labels: labels,
+                labels,
                 datasets: [{
-                    label: 'Normal Sales',
-                    data: normalData,
-                    borderColor: 'rgb(75, 192, 192)',
-                    backgroundColor: 'rgba(75, 192, 192, 0.1)',
-                    tension: 0.1
+                    label: 'Daily Sales',
+                    data: viewVals,
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    tension: 0.2,
+                    pointRadius: 1.5
                 }, {
-                    label: 'Anomalies',
-                    data: anomalyData,
-                    borderColor: 'rgb(255, 99, 132)',
-                    backgroundColor: 'rgba(255, 99, 132, 0.8)',
+                    label: 'Upper Normal (+2σ)',
+                    data: viewVals.map(() => Math.round(upper)),
+                    borderColor: 'rgba(148,163,184,0.45)',
+                    borderDash: [4, 4],
+                    pointRadius: 0,
+                    fill: false
+                }, {
+                    label: 'Lower Normal (-2σ)',
+                    data: viewVals.map(() => Math.round(lower)),
+                    borderColor: 'rgba(148,163,184,0.45)',
+                    backgroundColor: 'rgba(148,163,184,0.10)',
+                    borderDash: [4, 4],
+                    pointRadius: 0,
+                    fill: '-1'
+                }, {
+                    label: 'Unusual Spike',
+                    data: spikeData,
+                    borderColor: '#10b981',
+                    backgroundColor: '#10b981',
+                    pointRadius: 6,
+                    pointHoverRadius: 8,
+                    showLine: false
+                }, {
+                    label: 'Unusual Drop',
+                    data: dipData,
+                    borderColor: '#ef4444',
+                    backgroundColor: '#ef4444',
                     pointRadius: 6,
                     pointHoverRadius: 8,
                     showLine: false
@@ -3184,76 +3569,107 @@ Use the actual product names. Be specific and concise for a small retail owner.`
             },
             options: {
                 responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Anomaly Detection in Sales Data'
+                    title: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: c => c.raw == null ? null : `${c.dataset.label}: ${this._formatINR(c.raw)}`
+                        }
                     }
+                },
+                scales: {
+                    x: { ticks: { maxTicksLimit: 10 } },
+                    y: { beginAtZero: true, ticks: { callback: v => this._formatINR(v) } }
                 }
             }
         });
+        return { count: totalFlagged, anomalyFlagsInView: anomalies };
     }
 
     detectAnomalies(data) {
-        // Simple anomaly detection using Z-score
+        if (!data || data.length === 0) return [];
         const mean = data.reduce((a, b) => a + b, 0) / data.length;
         const std = Math.sqrt(data.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / data.length);
-
-        return data.map(val => Math.abs((val - mean) / std) > 2.5); // Z-score > 2.5
+        if (std === 0) return data.map(() => false);
+        return data.map(val => Math.abs((val - mean) / std) > 2.5);
     }
 
     createOutlierAnalysisChart() {
         const ctx = document.getElementById('outlierAnalysisChart');
-        if (!ctx) return;
+        if (!ctx) return {};
 
-        const salesData = this.extendedSalesData || this.salesData;
-        const data = salesData.map(d => d.totalSales);
-        const outliers = this.detectOutliers(data);
+        const salesData = this.extendedSalesData || this.salesData || [];
+        const vals = salesData.map(d => Number(d.totalSales) || 0);
+        const avg = vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 1;
 
-        const labels = salesData.map(d => new Date(d.date).toLocaleDateString());
-        const normalData = data.map((val, index) => outliers[index] ? null : val);
-        const outlierData = data.map((val, index) => outliers[index] ? val : null);
+        const ranked = salesData
+            .map(d => {
+                const val = Number(d.totalSales) || 0;
+                const pct = avg > 0 ? ((val - avg) / avg) * 100 : 0;
+                return {
+                    date: new Date(d.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: '2-digit' }),
+                    val,
+                    pct
+                };
+            })
+            .sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+
+        const topSurprise = ranked.slice(0, 8);
+        const topSpike = ranked.find(r => r.pct > 0) || null;
+        const topDrop = ranked.find(r => r.pct < 0) || null;
 
         if (this.charts.outlierAnalysisChart) {
             this.charts.outlierAnalysisChart.destroy();
         }
 
         this.charts.outlierAnalysisChart = new Chart(ctx, {
-            type: 'scatter',
+            type: 'bar',
             data: {
-                labels: labels,
+                labels: topSurprise.map(r => r.date),
                 datasets: [{
-                    label: 'Normal Data',
-                    data: normalData.map((val, index) => ({ x: index, y: val })).filter(point => point.y !== null),
-                    backgroundColor: 'rgba(75, 192, 192, 0.6)',
-                }, {
-                    label: 'Outliers',
-                    data: outlierData.map((val, index) => ({ x: index, y: val })).filter(point => point.y !== null),
-                    backgroundColor: 'rgba(255, 99, 132, 0.8)',
-                    pointRadius: 8
+                    label: '% vs Average Day',
+                    data: topSurprise.map(r => +r.pct.toFixed(1)),
+                    backgroundColor: topSurprise.map(r => r.pct >= 0 ? 'rgba(16, 185, 129, 0.72)' : 'rgba(239, 68, 68, 0.72)'),
+                    borderColor: topSurprise.map(r => r.pct >= 0 ? '#10b981' : '#ef4444'),
+                    borderWidth: 1,
+                    borderRadius: 6
                 }]
             },
             options: {
+                indexAxis: 'y',
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Outlier Analysis'
+                    title: { display: false },
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: c => {
+                                const row = topSurprise[c.dataIndex];
+                                const sign = row.pct >= 0 ? '+' : '';
+                                return `${sign}${row.pct.toFixed(1)}% vs avg (${this._formatINR(row.val)})`;
+                            }
+                        }
                     }
+                },
+                scales: {
+                    x: { ticks: { callback: v => `${v >= 0 ? '+' : ''}${v}%` } }
                 }
             }
         });
+        return { topSpike, topDrop };
     }
 
     detectOutliers(data) {
-        // IQR method for outlier detection
+        if (!data || data.length === 0) return [];
         const sorted = [...data].sort((a, b) => a - b);
         const q1 = sorted[Math.floor(sorted.length * 0.25)];
         const q3 = sorted[Math.floor(sorted.length * 0.75)];
         const iqr = q3 - q1;
         const lowerBound = q1 - 1.5 * iqr;
         const upperBound = q3 + 1.5 * iqr;
-
         return data.map(val => val < lowerBound || val > upperBound);
     }
 
@@ -3261,22 +3677,17 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         const ctx = document.getElementById('trendDeviationChart');
         if (!ctx) return;
 
-        const salesData = this.extendedSalesData || this.salesData;
-        const data = salesData.map(d => d.totalSales);
+        const salesData = (this.extendedSalesData || this.salesData || []).slice(-52);
+        const data = salesData.map(d => Number(d.totalSales) || 0);
+        const deviationsPct = [];
+        const labels = [];
 
-        // Calculate moving average
-        const ma = [];
         for (let i = 6; i < data.length; i++) {
-            ma.push(data.slice(i - 6, i + 1).reduce((a, b) => a + b, 0) / 7);
+            const ma7 = data.slice(i - 6, i + 1).reduce((a, b) => a + b, 0) / 7;
+            const pct = ma7 > 0 ? ((data[i] - ma7) / ma7) * 100 : 0;
+            deviationsPct.push(+pct.toFixed(1));
+            labels.push(new Date(salesData[i].date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }));
         }
-
-        // Calculate deviations
-        const deviations = [];
-        for (let i = 6; i < data.length; i++) {
-            deviations.push(data[i] - ma[i - 6]);
-        }
-
-        const labels = salesData.slice(6).map(d => new Date(d.date).toLocaleDateString());
 
         if (this.charts.trendDeviationChart) {
             this.charts.trendDeviationChart.destroy();
@@ -3285,22 +3696,31 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         this.charts.trendDeviationChart = new Chart(ctx, {
             type: 'bar',
             data: {
-                labels: labels,
+                labels,
                 datasets: [{
-                    label: 'Trend Deviation',
-                    data: deviations,
-                    backgroundColor: deviations.map(dev => dev > 0 ? 'rgba(75, 192, 192, 0.6)' : 'rgba(255, 99, 132, 0.6)'),
-                    borderColor: deviations.map(dev => dev > 0 ? 'rgba(75, 192, 192, 1)' : 'rgba(255, 99, 132, 1)'),
-                    borderWidth: 1
+                    label: '% Above / Below 7-Day Avg',
+                    data: deviationsPct,
+                    backgroundColor: deviationsPct.map(v => v >= 0 ? 'rgba(16, 185, 129, 0.65)' : 'rgba(239, 68, 68, 0.65)'),
+                    borderColor: deviationsPct.map(v => v >= 0 ? '#10b981' : '#ef4444'),
+                    borderWidth: 1,
+                    borderRadius: 4
                 }]
             },
             options: {
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Trend Deviation Analysis'
+                    title: { display: false },
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: c => `${c.raw >= 0 ? '+' : ''}${c.raw}% vs 7-day average`
+                        }
                     }
+                },
+                scales: {
+                    x: { ticks: { maxTicksLimit: 10 } },
+                    y: { ticks: { callback: v => `${v >= 0 ? '+' : ''}${v}%` } }
                 }
             }
         });
@@ -3310,19 +3730,23 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         const ctx = document.getElementById('confidenceIntervalsChart');
         if (!ctx) return;
 
-        const salesData = this.extendedSalesData || this.salesData;
-        const data = salesData.slice(-30).map(d => d.totalSales);
+        const allData = this.extendedSalesData || this.salesData || [];
+        const sliceLen = Math.min(30, allData.length);
+        const startIdx = allData.length - sliceLen;
+        const labels = [];
+        const actual = [];
+        const upperBand = [];
+        const lowerBand = [];
 
-        // Calculate confidence intervals (simplified)
-        const mean = data.reduce((a, b) => a + b, 0) / data.length;
-        const std = Math.sqrt(data.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / data.length);
-        const confidenceLevel = 1.96; // 95% confidence
-        const margin = confidenceLevel * std / Math.sqrt(data.length);
-
-        const upperBound = data.map(() => mean + margin);
-        const lowerBound = data.map(() => mean - margin);
-
-        const labels = salesData.slice(-30).map(d => new Date(d.date).toLocaleDateString());
+        for (let idx = startIdx; idx < allData.length; idx++) {
+            const win = allData.slice(Math.max(0, idx - 13), idx + 1).map(d => Number(d.totalSales) || 0);
+            const mean = win.reduce((a, b) => a + b, 0) / win.length;
+            const std = win.length > 1 ? Math.sqrt(win.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / win.length) : 0;
+            labels.push(new Date(allData[idx].date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }));
+            actual.push(Math.round(Number(allData[idx].totalSales) || 0));
+            upperBand.push(Math.round(mean + 1.5 * std));
+            lowerBand.push(Math.round(Math.max(0, mean - 1.5 * std)));
+        }
 
         if (this.charts.confidenceIntervalsChart) {
             this.charts.confidenceIntervalsChart.destroy();
@@ -3331,44 +3755,121 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         this.charts.confidenceIntervalsChart = new Chart(ctx, {
             type: 'line',
             data: {
-                labels: labels,
+                labels,
                 datasets: [{
-                    label: 'Sales Data',
-                    data: data,
-                    borderColor: 'rgb(75, 192, 192)',
-                    backgroundColor: 'rgba(75, 192, 192, 0.1)',
-                    tension: 0.1
+                    label: 'Actual Daily Sales',
+                    data: actual,
+                    borderColor: '#0ea5e9',
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    tension: 0.25,
+                    pointRadius: 2
                 }, {
-                    label: 'Upper Confidence Bound',
-                    data: upperBound,
-                    borderColor: 'rgba(255, 99, 132, 0.5)',
-                    borderDash: [5, 5],
+                    label: 'Upper Expected (+1.5σ)',
+                    data: upperBand,
+                    borderColor: 'rgba(139, 92, 246, 0.45)',
+                    borderDash: [4, 4],
                     fill: false,
-                    tension: 0.1
+                    pointRadius: 0,
+                    tension: 0.25
                 }, {
-                    label: 'Lower Confidence Bound',
-                    data: lowerBound,
-                    borderColor: 'rgba(255, 99, 132, 0.5)',
-                    borderDash: [5, 5],
-                    fill: false,
-                    tension: 0.1
+                    label: 'Lower Expected (-1.5σ)',
+                    data: lowerBand,
+                    borderColor: 'rgba(139, 92, 246, 0.45)',
+                    backgroundColor: 'rgba(139, 92, 246, 0.12)',
+                    borderDash: [4, 4],
+                    fill: '-1',
+                    pointRadius: 0,
+                    tension: 0.25
                 }]
             },
             options: {
                 responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Confidence Intervals Analysis'
-                    }
+                    title: { display: false },
+                    tooltip: { callbacks: { label: c => `${c.dataset.label}: ${this._formatINR(c.raw)}` } }
+                },
+                scales: {
+                    x: { ticks: { maxTicksLimit: 8 } },
+                    y: { beginAtZero: true, ticks: { callback: v => this._formatINR(v) } }
                 }
             }
         });
     }
 
     createSeasonalCharts() {
+        const salesData = this.extendedSalesData || this.salesData || [];
+        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const dowTotals = Array(7).fill(0);
+        const dowCounts = Array(7).fill(0);
+        const monthMap = {};
+
+        salesData.forEach(d => {
+            const dt = new Date(d.date);
+            if (isNaN(dt)) return;
+            const val = Number(d.totalSales) || 0;
+            const dow = dt.getDay();
+            dowTotals[dow] += val;
+            dowCounts[dow] += 1;
+            const mk = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+            if (!monthMap[mk]) monthMap[mk] = { total: 0, days: 0, label: dt.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }) };
+            monthMap[mk].total += val;
+            monthMap[mk].days += 1;
+        });
+
+        const monFirst = [1, 2, 3, 4, 5, 6, 0].map(dow => ({
+            day: dayNames[dow],
+            avg: dowCounts[dow] > 0 ? dowTotals[dow] / dowCounts[dow] : 0,
+            isWeekend: dow === 0 || dow === 6
+        }));
+        const overallDayAvg = monFirst.filter(x => x.avg > 0).length > 0
+            ? monFirst.filter(x => x.avg > 0).reduce((s, x) => s + x.avg, 0) / monFirst.filter(x => x.avg > 0).length
+            : 0;
+        const sortedDays = [...monFirst].filter(x => x.avg > 0).sort((a, b) => b.avg - a.avg);
+        const bestDay = sortedDays[0] || { day: '—', avg: 0 };
+        const slowDay = sortedDays[sortedDays.length - 1] || { day: '—', avg: 0 };
+
+        const wknd = monFirst.filter(x => x.isWeekend && x.avg > 0);
+        const wkdy = monFirst.filter(x => !x.isWeekend && x.avg > 0);
+        const wkndAvg = wknd.length ? wknd.reduce((s, x) => s + x.avg, 0) / wknd.length : 0;
+        const wkdyAvg = wkdy.length ? wkdy.reduce((s, x) => s + x.avg, 0) / wkdy.length : 0;
+        const wkndLift = wkdyAvg > 0 ? ((wkndAvg - wkdyAvg) / wkdyAvg) * 100 : 0;
+
+        const monthsSorted = Object.entries(monthMap)
+            .map(([k, v]) => ({ key: k, ...v }))
+            .sort((a, b) => b.total - a.total);
+        const bestMonth = monthsSorted[0];
+
+        this._renderTabSummary('seasonalTabSummary', [
+            {
+                label: 'Strongest Day',
+                value: `${bestDay.day} (${this._formatINR(bestDay.avg)})`,
+                color: '#10b981',
+                note: overallDayAvg > 0 ? `${(((bestDay.avg - overallDayAvg) / overallDayAvg) * 100).toFixed(0)}% above daily avg` : ''
+            },
+            {
+                label: 'Slowest Day',
+                value: `${slowDay.day} (${this._formatINR(slowDay.avg)})`,
+                color: '#f59e0b',
+                note: 'Good day for restocking & audits'
+            },
+            {
+                label: 'Weekend vs Weekday',
+                value: `${wkndLift >= 0 ? '+' : ''}${wkndLift.toFixed(1)}%`,
+                color: wkndLift >= 0 ? '#3b82f6' : '#f59e0b',
+                note: `Wknd ${this._formatINR(wkndAvg)} vs Wkdy ${this._formatINR(wkdyAvg)}`
+            },
+            {
+                label: 'Peak Month (Real Data)',
+                value: bestMonth ? bestMonth.label : '—',
+                note: bestMonth ? `Total ${this._formatINR(bestMonth.total)}` : 'Needs sales history'
+            }
+        ]);
+
         this.createSeasonalDecompositionChart();
-        this.createSeasonalAdjustmentChart();
+        this.createSeasonalAdjustmentChart(monFirst, overallDayAvg);
         this.createYearOverYearChart();
         this.createSeasonalIndexChart();
     }
@@ -3377,14 +3878,11 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         const ctx = document.getElementById('seasonalDecompositionChart');
         if (!ctx) return;
 
-        const salesData = this.extendedSalesData || this.salesData;
-        const data = salesData.map(d => d.totalSales);
-        const dates = salesData.map(d => new Date(d.date));
-
-        // Simple seasonal decomposition
-        const { trend, seasonal, residual } = this.seasonalDecompose(data, 7);
-
-        const labels = dates.map(d => d.toLocaleDateString());
+        const viewSlice = (this.extendedSalesData || this.salesData || []).slice(-90);
+        const data = viewSlice.map(d => Number(d.totalSales) || 0);
+        const { trend, seasonal } = this.seasonalDecompose(data, 7);
+        const swingPct = seasonal.map((ratio, i) => (trend[i] && trend[i] > 0) ? +((ratio - 1) * 100).toFixed(1) : null);
+        const labels = viewSlice.map(d => new Date(d.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }));
 
         if (this.charts.seasonalDecompositionChart) {
             this.charts.seasonalDecompositionChart.destroy();
@@ -3393,53 +3891,74 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         this.charts.seasonalDecompositionChart = new Chart(ctx, {
             type: 'line',
             data: {
-                labels: labels,
+                labels,
                 datasets: [{
-                    label: 'Original Data',
-                    data: data,
-                    borderColor: 'rgb(75, 192, 192)',
-                    backgroundColor: 'rgba(75, 192, 192, 0.1)',
-                    tension: 0.1
+                    label: 'Daily Sales (₹)',
+                    data,
+                    yAxisID: 'y',
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'transparent',
+                    borderWidth: 1.5,
+                    tension: 0.2,
+                    pointRadius: 1
                 }, {
-                    label: 'Trend Component',
+                    label: '7-Day Trend (₹)',
                     data: trend,
-                    borderColor: 'rgb(255, 205, 86)',
-                    backgroundColor: 'rgba(255, 205, 86, 0.1)',
-                    tension: 0.1
+                    yAxisID: 'y',
+                    borderColor: '#f59e0b',
+                    backgroundColor: 'transparent',
+                    borderWidth: 2.5,
+                    tension: 0.3,
+                    pointRadius: 0
                 }, {
-                    label: 'Seasonal Component',
-                    data: seasonal,
-                    borderColor: 'rgb(153, 102, 255)',
-                    backgroundColor: 'rgba(153, 102, 255, 0.1)',
-                    tension: 0.1
+                    label: 'Weekly Rhythm Swing (%)',
+                    data: swingPct,
+                    yAxisID: 'y1',
+                    borderColor: '#a855f7',
+                    backgroundColor: 'rgba(168, 85, 247, 0.12)',
+                    borderDash: [4, 4],
+                    borderWidth: 1.5,
+                    tension: 0.25,
+                    pointRadius: 0,
+                    fill: true
                 }]
             },
             options: {
                 responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Seasonal Decomposition'
+                    title: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: c => {
+                                if (c.raw == null) return null;
+                                if (c.dataset.yAxisID === 'y1') return `${c.dataset.label}: ${c.raw >= 0 ? '+' : ''}${c.raw}%`;
+                                return `${c.dataset.label}: ${this._formatINR(c.raw)}`;
+                            }
+                        }
                     }
+                },
+                scales: {
+                    x: { ticks: { maxTicksLimit: 9 } },
+                    y: { position: 'left', beginAtZero: true, ticks: { callback: v => this._formatINR(v) } },
+                    y1: { position: 'right', grid: { drawOnChartArea: false }, ticks: { callback: v => `${v >= 0 ? '+' : ''}${v}%` } }
                 }
             }
         });
     }
 
     seasonalDecompose(data, period) {
-        // Simplified seasonal decomposition
         const trend = this.movingAverage(data, period);
-        const seasonal = new Array(data.length).fill(0);
+        const seasonal = new Array(data.length).fill(1);
         const residual = new Array(data.length).fill(0);
 
-        // Calculate seasonal component
         for (let i = 0; i < data.length; i++) {
-            if (trend[i] && data[i]) {
+            if (trend[i] && trend[i] > 0 && data[i] != null) {
                 seasonal[i] = data[i] / trend[i];
                 residual[i] = data[i] - trend[i];
             }
         }
-
         return { trend, seasonal, residual };
     }
 
@@ -3452,14 +3971,28 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         return result;
     }
 
-    createSeasonalAdjustmentChart() {
+    createSeasonalAdjustmentChart(monFirst, overallDayAvg) {
         const ctx = document.getElementById('seasonalAdjustmentChart');
         if (!ctx) return;
 
-        const seasonalFactors = this.getSeasonalMultiplier();
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-            'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        let dowRows = monFirst;
+        if (!dowRows) {
+            const salesData = this.extendedSalesData || this.salesData || [];
+            const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            const sums = Array(7).fill(0);
+            const cnts = Array(7).fill(0);
+            salesData.forEach(d => {
+                const dt = new Date(d.date);
+                if (!isNaN(dt)) {
+                    sums[dt.getDay()] += Number(d.totalSales) || 0;
+                    cnts[dt.getDay()] += 1;
+                }
+            });
+            dowRows = [1, 2, 3, 4, 5, 6, 0].map(dow => ({ day: dayNames[dow], avg: cnts[dow] ? sums[dow] / cnts[dow] : 0 }));
+            overallDayAvg = dowRows.reduce((s, r) => s + r.avg, 0) / 7;
+        }
 
+        const avgLine = overallDayAvg || 1;
         if (this.charts.seasonalAdjustmentChart) {
             this.charts.seasonalAdjustmentChart.destroy();
         }
@@ -3467,37 +4000,34 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         this.charts.seasonalAdjustmentChart = new Chart(ctx, {
             type: 'bar',
             data: {
-                labels: months,
+                labels: dowRows.map(r => r.day),
                 datasets: [{
-                    label: 'Seasonal Adjustment Factor',
-                    data: seasonalFactors,
-                    backgroundColor: seasonalFactors.map(factor =>
-                        factor > 1.2 ? 'rgba(75, 192, 192, 0.6)' :
-                            factor < 0.9 ? 'rgba(255, 99, 132, 0.6)' : 'rgba(255, 205, 86, 0.6)'
+                    label: 'Avg Daily Sales (₹)',
+                    data: dowRows.map(r => Math.round(r.avg)),
+                    backgroundColor: dowRows.map(r =>
+                        r.avg >= avgLine * 1.05 ? 'rgba(16, 185, 129, 0.72)' :
+                            r.avg <= avgLine * 0.95 ? 'rgba(239, 68, 68, 0.65)' : 'rgba(59, 130, 246, 0.68)'
                     ),
-                    borderColor: seasonalFactors.map(factor =>
-                        factor > 1.2 ? 'rgba(75, 192, 192, 1)' :
-                            factor < 0.9 ? 'rgba(255, 99, 132, 1)' : 'rgba(255, 205, 86, 1)'
-                    ),
-                    borderWidth: 1
+                    borderRadius: 8
                 }]
             },
             options: {
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Seasonal Adjustment Factors'
+                    title: { display: false },
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: c => {
+                                const pct = avgLine > 0 ? ((c.raw - avgLine) / avgLine) * 100 : 0;
+                                return `Avg: ${this._formatINR(c.raw)} (${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% vs overall avg)`;
+                            }
+                        }
                     }
                 },
                 scales: {
-                    y: {
-                        beginAtZero: false,
-                        title: {
-                            display: true,
-                            text: 'Adjustment Factor'
-                        }
-                    }
+                    y: { beginAtZero: true, ticks: { callback: v => this._formatINR(v) } }
                 }
             }
         });
@@ -3507,49 +4037,79 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         const ctx = document.getElementById('yearOverYearChart');
         if (!ctx) return;
 
-        // Generate year-over-year comparison data
-        const currentYear = new Date().getFullYear();
-        const lastYear = currentYear - 1;
+        const salesData = this.extendedSalesData || this.salesData || [];
+        const byYearMonth = {};
+        const monthlySeq = {};
+        const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-            'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-        const currentYearData = months.map((_, index) => {
-            const seasonalFactor = this.getSeasonalMultiplier()[index];
-            return 15000 * seasonalFactor + Math.random() * 5000;
+        salesData.forEach(d => {
+            const dt = new Date(d.date);
+            if (isNaN(dt)) return;
+            const y = dt.getFullYear();
+            const m = dt.getMonth();
+            const val = Number(d.totalSales) || 0;
+            if (!byYearMonth[y]) byYearMonth[y] = Array(12).fill(0);
+            byYearMonth[y][m] += val;
+            const ym = `${y}-${String(m + 1).padStart(2, '0')}`;
+            monthlySeq[ym] = (monthlySeq[ym] || 0) + val;
         });
 
-        const lastYearData = currentYearData.map(val => val * (0.9 + Math.random() * 0.2));
+        const years = Object.keys(byYearMonth).map(Number).sort((a, b) => a - b);
+        let labels = [];
+        let datasets = [];
+
+        if (years.length >= 2) {
+            const curY = years[years.length - 1];
+            const prevY = years[years.length - 2];
+            const activeIdx = monthShort.map((_, i) => i).filter(i => byYearMonth[curY][i] > 0 || byYearMonth[prevY][i] > 0);
+            labels = activeIdx.map(i => monthShort[i]);
+            datasets = [
+                {
+                    label: `${curY} Revenue`,
+                    data: activeIdx.map(i => Math.round(byYearMonth[curY][i])),
+                    backgroundColor: 'rgba(16, 185, 129, 0.72)',
+                    borderRadius: 6
+                },
+                {
+                    label: `${prevY} Revenue`,
+                    data: activeIdx.map(i => Math.round(byYearMonth[prevY][i])),
+                    backgroundColor: 'rgba(148, 163, 184, 0.55)',
+                    borderRadius: 6
+                }
+            ];
+        } else {
+            const keys = Object.keys(monthlySeq).sort().slice(-12);
+            labels = keys.map(k => {
+                const [yr, mo] = k.split('-');
+                return `${monthShort[Number(mo) - 1]} ${yr.slice(2)}`;
+            });
+            datasets = [{
+                label: 'Monthly Sales (Real ₹)',
+                data: keys.map(k => Math.round(monthlySeq[k])),
+                backgroundColor: 'rgba(59, 130, 246, 0.7)',
+                borderRadius: 6
+            }];
+        }
+
+        const badge = document.getElementById('badgeYearOverYear');
+        if (badge) badge.textContent = years.length >= 2 ? 'YoY Real ₹' : 'Month-by-Month ₹';
 
         if (this.charts.yearOverYearChart) {
             this.charts.yearOverYearChart.destroy();
         }
 
         this.charts.yearOverYearChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: months,
-                datasets: [{
-                    label: `${currentYear} Sales`,
-                    data: currentYearData,
-                    borderColor: 'rgb(75, 192, 192)',
-                    backgroundColor: 'rgba(75, 192, 192, 0.1)',
-                    tension: 0.1
-                }, {
-                    label: `${lastYear} Sales`,
-                    data: lastYearData,
-                    borderColor: 'rgb(255, 99, 132)',
-                    backgroundColor: 'rgba(255, 99, 132, 0.1)',
-                    tension: 0.1
-                }]
-            },
+            type: 'bar',
+            data: { labels, datasets },
             options: {
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Year-over-Year Sales Comparison'
-                    }
+                    title: { display: false },
+                    tooltip: { callbacks: { label: c => `${c.dataset.label}: ${this._formatINR(c.raw)}` } }
+                },
+                scales: {
+                    y: { beginAtZero: true, ticks: { callback: v => this._formatINR(v) } }
                 }
             }
         });
@@ -3560,96 +4120,140 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         if (!ctx) return;
 
         const seasonalIndex = this.calculateSeasonalIndex();
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-            'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const activePairs = months
+            .map((label, i) => ({ label, idx: +seasonalIndex[i].toFixed(2) }))
+            .filter(p => p.idx > 0);
 
         if (this.charts.seasonalIndexChart) {
             this.charts.seasonalIndexChart.destroy();
         }
 
         this.charts.seasonalIndexChart = new Chart(ctx, {
-            type: 'radar',
+            type: 'bar',
             data: {
-                labels: months,
+                labels: activePairs.map(p => p.label),
                 datasets: [{
-                    label: 'Seasonal Index',
-                    data: seasonalIndex,
-                    borderColor: 'rgb(75, 192, 192)',
-                    backgroundColor: 'rgba(75, 192, 192, 0.2)',
-                    pointBackgroundColor: 'rgb(75, 192, 192)',
-                    pointBorderColor: '#fff',
-                    pointHoverBackgroundColor: '#fff',
-                    pointHoverBorderColor: 'rgb(75, 192, 192)'
+                    label: 'Seasonality Ratio (1.00 = Average)',
+                    data: activePairs.map(p => p.idx),
+                    backgroundColor: activePairs.map(p =>
+                        p.idx >= 1.05 ? 'rgba(16, 185, 129, 0.72)' :
+                            p.idx <= 0.95 ? 'rgba(239, 68, 68, 0.65)' : 'rgba(59, 130, 246, 0.68)'
+                    ),
+                    borderRadius: 6
                 }]
             },
             options: {
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Seasonal Index Analysis'
+                    title: { display: false },
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: c => {
+                                const diff = (c.raw - 1) * 100;
+                                return `${c.raw.toFixed(2)}× (${diff >= 0 ? '+' : ''}${diff.toFixed(0)}% vs average month)`;
+                            }
+                        }
                     }
                 },
                 scales: {
-                    r: {
-                        beginAtZero: true
-                    }
+                    y: { beginAtZero: true, ticks: { callback: v => v.toFixed(1) + '×' } }
                 }
             }
         });
     }
 
     calculateSeasonalIndex() {
-        // Calculate seasonal index based on historical data
-        const salesData = this.extendedSalesData || this.salesData;
+        const salesData = this.extendedSalesData || this.salesData || [];
         const monthlyTotals = new Array(12).fill(0);
         const monthlyCounts = new Array(12).fill(0);
 
         salesData.forEach(sale => {
             const month = new Date(sale.date).getMonth();
-            monthlyTotals[month] += sale.totalSales;
+            monthlyTotals[month] += Number(sale.totalSales) || 0;
             monthlyCounts[month] += 1;
         });
 
         const monthlyAverages = monthlyTotals.map((total, index) =>
             monthlyCounts[index] > 0 ? total / monthlyCounts[index] : 0
         );
+        const nonZero = monthlyAverages.filter(v => v > 0);
+        const overallAverage = nonZero.length > 0 ? nonZero.reduce((a, b) => a + b, 0) / nonZero.length : 1;
 
-        const overallAverage = monthlyAverages.reduce((a, b) => a + b, 0) / 12;
-
-        return monthlyAverages.map(avg => avg / overallAverage);
+        return monthlyAverages.map(avg => avg > 0 && overallAverage > 0 ? avg / overallAverage : 0);
     }
 
     createProcurementCharts() {
-        this.createProcurementPlanningChart();
-        this.createReorderPointChart();
+        const urgentRows = (this.products || []).map(p => {
+            const leadTime = Math.max(1, Number(this.getSupplierLeadTime(p.supplier)) || 3);
+            const dailyDemand = Math.max(0.05, (Number(p.salesVelocity) || 0) / 7);
+            const leadTimeDemand = Math.ceil(dailyDemand * leadTime);
+            const safetyStock = Math.max(Number(p.minimumStock) || 5, Math.ceil(leadTimeDemand * 0.5));
+            const reorderPoint = leadTimeDemand + safetyStock;
+            const currentStock = Math.max(0, Number(p.currentStock) || 0);
+            const deficit = Math.max(0, reorderPoint - currentStock);
+            const daysLeft = currentStock <= 0 ? 0 : currentStock / dailyDemand;
+            const suggestedOrder = deficit > 0 ? Math.max(deficit, leadTimeDemand + safetyStock) : 0;
+            return {
+                name: p.name,
+                currentStock,
+                reorderPoint,
+                leadTimeDemand,
+                safetyStock,
+                deficit,
+                daysLeft,
+                suggestedOrder,
+                leadTime
+            };
+        }).sort((a, b) => (a.currentStock - a.reorderPoint) - (b.currentStock - b.reorderPoint));
+
+        const belowReorder = urgentRows.filter(r => r.currentStock <= r.reorderPoint).length;
+        const outNow = urgentRows.filter(r => r.currentStock <= 0).length;
+        const totalSuggested = urgentRows.reduce((s, r) => s + r.suggestedOrder, 0);
+        const avgLead = (this.suppliers && this.suppliers.length > 0)
+            ? this.suppliers.reduce((s, sup) => s + (Number(sup.avgLeadTime) || 3), 0) / this.suppliers.length
+            : 3;
+
+        this._renderTabSummary('procurementTabSummary', [
+            {
+                label: 'Below Reorder Point',
+                value: `${belowReorder} products`,
+                color: belowReorder > 0 ? '#ef4444' : '#10b981',
+                note: 'Should be ordered before lead time hits'
+            },
+            {
+                label: 'Out of Stock Right Now',
+                value: `${outNow} products`,
+                color: outNow > 0 ? '#ef4444' : '#10b981',
+                note: outNow > 0 ? 'Immediate restock recommended' : 'All items have stock on shelf'
+            },
+            {
+                label: 'Total Suggested Order Qty',
+                value: `${totalSuggested.toLocaleString('en-IN')} units`,
+                color: '#3b82f6',
+                note: 'Covers lead time + 50% safety buffer'
+            },
+            {
+                label: 'Avg Supplier Lead Time',
+                value: `${avgLead.toFixed(1)} days`,
+                note: `Target benchmark: 3.0 days`
+            }
+        ]);
+
+        this.createProcurementPlanningChart(urgentRows);
+        this.createReorderPointChart(urgentRows);
         this.createLeadTimeOptimizationChart();
         this.createSupplierPerformanceChart();
     }
 
-    createProcurementPlanningChart() {
+    createProcurementPlanningChart(urgentRows) {
         const ctx = document.getElementById('procurementPlanningChart');
         if (!ctx) return;
 
-        // Generate procurement planning data
-        const products = this.products.slice(0, 5);
-        const procurementData = products.map(product => {
-            const leadTime = this.getSupplierLeadTime(product.supplier);
-            const safetyStock = product.minimumStock * 0.2;
-            const reorderPoint = product.minimumStock + safetyStock;
-            const currentStock = product.currentStock;
-            const daysToReorder = Math.max(0, (currentStock - reorderPoint) / (product.salesVelocity / 7));
-
-            return {
-                name: product.name,
-                currentStock: currentStock,
-                reorderPoint: reorderPoint,
-                daysToReorder: daysToReorder,
-                leadTime: leadTime
-            };
-        });
-
-        const labels = procurementData.map(p => p.name);
+        const topUrgent = (urgentRows || []).slice(0, 8);
+        const labels = topUrgent.map(p => p.name.length > 22 ? p.name.slice(0, 20) + '…' : p.name);
 
         if (this.charts.procurementPlanningChart) {
             this.charts.procurementPlanningChart.destroy();
@@ -3658,98 +4262,92 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         this.charts.procurementPlanningChart = new Chart(ctx, {
             type: 'bar',
             data: {
-                labels: labels,
+                labels,
                 datasets: [{
-                    label: 'Current Stock',
-                    data: procurementData.map(p => p.currentStock),
-                    backgroundColor: 'rgba(75, 192, 192, 0.6)',
-                    borderColor: 'rgba(75, 192, 192, 1)',
-                    borderWidth: 1
+                    label: 'Current Stock (Units)',
+                    data: topUrgent.map(p => p.currentStock),
+                    backgroundColor: topUrgent.map(p => p.currentStock <= p.reorderPoint ? 'rgba(239, 68, 68, 0.78)' : 'rgba(16, 185, 129, 0.72)'),
+                    borderRadius: 5
                 }, {
-                    label: 'Reorder Point',
-                    data: procurementData.map(p => p.reorderPoint),
-                    backgroundColor: 'rgba(255, 99, 132, 0.6)',
-                    borderColor: 'rgba(255, 99, 132, 1)',
-                    borderWidth: 1
+                    label: 'Reorder Point (Units)',
+                    data: topUrgent.map(p => p.reorderPoint),
+                    backgroundColor: 'rgba(245, 158, 11, 0.68)',
+                    borderRadius: 5
                 }]
             },
             options: {
+                indexAxis: 'y',
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Procurement Planning Analysis'
+                    title: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            afterBody: items => {
+                                const row = topUrgent[items[0].dataIndex];
+                                return row ? [`Days remaining: ${row.daysLeft.toFixed(1)}d | Lead time: ${row.leadTime}d`] : [];
+                            }
+                        }
                     }
+                },
+                scales: {
+                    x: { beginAtZero: true, title: { display: true, text: 'Units' } }
                 }
             }
         });
     }
 
-    createReorderPointChart() {
+    createReorderPointChart(urgentRows) {
         const ctx = document.getElementById('reorderPointChart');
         if (!ctx) return;
 
-        const products = this.products.slice(0, 5);
-        const reorderData = products.map(product => {
-            const leadTime = this.getSupplierLeadTime(product.supplier);
-            const dailyDemand = product.salesVelocity / 7;
-            const leadTimeDemand = dailyDemand * leadTime;
-            const safetyStock = leadTimeDemand * 0.5; // 50% safety factor
-            const reorderPoint = leadTimeDemand + safetyStock;
-
-            return {
-                name: product.name,
-                leadTimeDemand: leadTimeDemand,
-                safetyStock: safetyStock,
-                reorderPoint: reorderPoint
-            };
-        });
-
-        const labels = reorderData.map(p => p.name);
+        const needOrder = (urgentRows || []).filter(r => r.suggestedOrder > 0);
+        const rows = (needOrder.length > 0 ? needOrder : (urgentRows || [])).slice(0, 8);
+        const labels = rows.map(p => p.name.length > 22 ? p.name.slice(0, 20) + '…' : p.name);
 
         if (this.charts.reorderPointChart) {
             this.charts.reorderPointChart.destroy();
         }
 
         this.charts.reorderPointChart = new Chart(ctx, {
-            type: 'horizontalBar',
+            type: 'bar',
             data: {
-                labels: labels,
+                labels,
                 datasets: [{
-                    label: 'Lead Time Demand',
-                    data: reorderData.map(p => p.leadTimeDemand),
-                    backgroundColor: 'rgba(255, 205, 86, 0.6)',
-                    borderColor: 'rgba(255, 205, 86, 1)',
-                    borderWidth: 1
+                    label: 'Lead-Time Cover (Units)',
+                    data: rows.map(p => p.leadTimeDemand),
+                    backgroundColor: 'rgba(59, 130, 246, 0.72)',
+                    borderRadius: 4
                 }, {
-                    label: 'Safety Stock',
-                    data: reorderData.map(p => p.safetyStock),
-                    backgroundColor: 'rgba(153, 102, 255, 0.6)',
-                    borderColor: 'rgba(153, 102, 255, 1)',
-                    borderWidth: 1
+                    label: 'Safety Stock Buffer (Units)',
+                    data: rows.map(p => p.safetyStock),
+                    backgroundColor: 'rgba(168, 85, 247, 0.68)',
+                    borderRadius: 4
                 }, {
-                    label: 'Reorder Point',
-                    data: reorderData.map(p => p.reorderPoint),
-                    backgroundColor: 'rgba(255, 99, 132, 0.6)',
-                    borderColor: 'rgba(255, 99, 132, 1)',
-                    borderWidth: 1
+                    label: 'Urgent Shortfall (Units)',
+                    data: rows.map(p => p.deficit),
+                    backgroundColor: 'rgba(239, 68, 68, 0.78)',
+                    borderRadius: 4
                 }]
             },
             options: {
+                indexAxis: 'y',
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Reorder Point Analysis'
+                    title: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            footer: items => {
+                                const row = rows[items[0].dataIndex];
+                                return row ? `Suggested Order Qty: ${row.suggestedOrder} units` : '';
+                            }
+                        }
                     }
                 },
                 scales: {
-                    x: {
-                        stacked: true
-                    },
-                    y: {
-                        stacked: true
-                    }
+                    x: { stacked: true, beginAtZero: true, title: { display: true, text: 'Units' } },
+                    y: { stacked: true }
                 }
             }
         });
@@ -3759,45 +4357,44 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         const ctx = document.getElementById('leadTimeOptimizationChart');
         if (!ctx) return;
 
-        const suppliers = this.suppliers.slice(0, 5);
-        const leadTimeData = suppliers.map(supplier => ({
-            name: supplier.name,
-            avgLeadTime: supplier.avgLeadTime,
-            reliability: supplier.reliability,
-            optimizedLeadTime: supplier.avgLeadTime * (1 - supplier.reliability / 100 * 0.1)
-        }));
-
-        const labels = leadTimeData.map(s => s.name);
+        const suppliers = [...(this.suppliers || [])]
+            .sort((a, b) => (Number(b.avgLeadTime) || 0) - (Number(a.avgLeadTime) || 0))
+            .slice(0, 7);
+        const labels = suppliers.map(s => s.name.length > 20 ? s.name.slice(0, 18) + '…' : s.name);
 
         if (this.charts.leadTimeOptimizationChart) {
             this.charts.leadTimeOptimizationChart.destroy();
         }
 
         this.charts.leadTimeOptimizationChart = new Chart(ctx, {
-            type: 'line',
+            type: 'bar',
             data: {
-                labels: labels,
+                labels,
                 datasets: [{
-                    label: 'Current Lead Time',
-                    data: leadTimeData.map(s => s.avgLeadTime),
-                    borderColor: 'rgb(255, 99, 132)',
-                    backgroundColor: 'rgba(255, 99, 132, 0.1)',
-                    tension: 0.1
+                    label: 'Avg Delivery Lead Time (Days)',
+                    data: suppliers.map(s => Number(s.avgLeadTime) || 0),
+                    backgroundColor: suppliers.map(s => (Number(s.avgLeadTime) || 0) > 4 ? 'rgba(239, 68, 68, 0.72)' : 'rgba(59, 130, 246, 0.72)'),
+                    borderRadius: 6
                 }, {
-                    label: 'Optimized Lead Time',
-                    data: leadTimeData.map(s => s.optimizedLeadTime),
-                    borderColor: 'rgb(75, 192, 192)',
-                    backgroundColor: 'rgba(75, 192, 192, 0.1)',
-                    tension: 0.1
+                    label: 'Store Target (3 Days)',
+                    data: suppliers.map(() => 3),
+                    type: 'line',
+                    borderColor: '#10b981',
+                    borderDash: [5, 5],
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    fill: false
                 }]
             },
             options: {
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Lead Time Optimization'
-                    }
+                    title: { display: false },
+                    tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.raw} days` } }
+                },
+                scales: {
+                    y: { beginAtZero: true, title: { display: true, text: 'Days' } }
                 }
             }
         });
@@ -3807,47 +4404,45 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         const ctx = document.getElementById('supplierPerformanceChart');
         if (!ctx) return;
 
-        const suppliers = this.suppliers.slice(0, 5);
-        const performanceData = suppliers.map(supplier => ({
-            name: supplier.name,
-            reliability: supplier.reliability,
-            onTimeDelivery: supplier.onTimeDelivery,
-            overallScore: (supplier.reliability + supplier.onTimeDelivery) / 2
-        }));
-
-        const labels = performanceData.map(s => s.name);
+        const suppliers = [...(this.suppliers || [])]
+            .map(s => ({
+                name: s.name.length > 20 ? s.name.slice(0, 18) + '…' : s.name,
+                reliability: Number(s.reliability) || 0,
+                onTimeDelivery: Number(s.onTimeDelivery) || 0
+            }))
+            .sort((a, b) => (b.reliability + b.onTimeDelivery) - (a.reliability + a.onTimeDelivery))
+            .slice(0, 7);
 
         if (this.charts.supplierPerformanceChart) {
             this.charts.supplierPerformanceChart.destroy();
         }
 
         this.charts.supplierPerformanceChart = new Chart(ctx, {
-            type: 'radar',
+            type: 'bar',
             data: {
-                labels: labels,
+                labels: suppliers.map(s => s.name),
                 datasets: [{
-                    label: 'Reliability',
-                    data: performanceData.map(s => s.reliability),
-                    borderColor: 'rgb(75, 192, 192)',
-                    backgroundColor: 'rgba(75, 192, 192, 0.2)',
-                    pointBackgroundColor: 'rgb(75, 192, 192)',
-                    pointBorderColor: '#fff'
+                    label: 'Reliability (%)',
+                    data: suppliers.map(s => s.reliability),
+                    backgroundColor: 'rgba(16, 185, 129, 0.75)',
+                    borderRadius: 5
                 }, {
-                    label: 'On-Time Delivery',
-                    data: performanceData.map(s => s.onTimeDelivery),
-                    borderColor: 'rgb(255, 99, 132)',
-                    backgroundColor: 'rgba(255, 99, 132, 0.2)',
-                    pointBackgroundColor: 'rgb(255, 99, 132)',
-                    pointBorderColor: '#fff'
+                    label: 'On-Time Delivery (%)',
+                    data: suppliers.map(s => s.onTimeDelivery),
+                    backgroundColor: 'rgba(59, 130, 246, 0.72)',
+                    borderRadius: 5
                 }]
             },
             options: {
+                indexAxis: 'y',
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Supplier Performance Analysis'
-                    }
+                    title: { display: false },
+                    tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.raw}%` } }
+                },
+                scales: {
+                    x: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%' } }
                 }
             }
         });
@@ -3857,178 +4452,226 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         const insightsDiv = document.getElementById('predictionInsights');
         if (!insightsDiv) return;
 
-        const insights = [];
         const ts = this.realSalesTimeSeries || this.extendedSalesData || [];
         const salesCount = this._realSaleCount || 0;
         const products = this.products || [];
+        const esc = str => String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-        // - -- - Real metrics computation - -- -
-        const totalRev = ts.reduce((s, d) => s + d.totalSales, 0);
-        const totalTxns = ts.reduce((s, d) => s + d.transactions, 0);
-        const totalItems = ts.reduce((s, d) => s + d.items, 0);
-        const activeDays = ts.filter(d => d.totalSales > 0).length;
+        const totalRev = ts.reduce((s, d) => s + (Number(d.totalSales) || 0), 0);
+        const activeDays = ts.filter(d => (Number(d.totalSales) || 0) > 0).length;
         const dailyAvg = activeDays > 0 ? totalRev / activeDays : 0;
-        const last30 = ts.slice(-30);
-        const prev30 = ts.slice(-60, -30);
-        const last30Rev = last30.reduce((s, d) => s + d.totalSales, 0);
-        const prev30Rev = prev30.reduce((s, d) => s + d.totalSales, 0);
+        const last30Rev = ts.slice(-30).reduce((s, d) => s + (Number(d.totalSales) || 0), 0);
+        const prev30Rev = ts.slice(-60, -30).reduce((s, d) => s + (Number(d.totalSales) || 0), 0);
         const growthPct = prev30Rev > 0 ? ((last30Rev - prev30Rev) / prev30Rev * 100) : 0;
-        const last7 = ts.slice(-7);
-        const prev7 = ts.slice(-14, -7);
-        const last7Rev = last7.reduce((s, d) => s + d.totalSales, 0);
-        const prev7Rev = prev7.reduce((s, d) => s + d.totalSales, 0);
+        const last7Rev = ts.slice(-7).reduce((s, d) => s + (Number(d.totalSales) || 0), 0);
+        const prev7Rev = ts.slice(-14, -7).reduce((s, d) => s + (Number(d.totalSales) || 0), 0);
         const weekGrowth = prev7Rev > 0 ? ((last7Rev - prev7Rev) / prev7Rev * 100) : 0;
 
-        // - -- - 1. Revenue & Growth Insight - -- -
-        const growthIcon = growthPct >= 0 ? 'fa-arrow-up' : 'fa-arrow-down';
-        const growthClass = growthPct >= 5 ? '' : growthPct < -5 ? 'alert-item--warning' : '';
-        insights.push(`<div class="alert-item ${growthClass}">
-            <div class="alert-content">
-                <h4><i class="fas fa-chart-line"></i> Revenue Analysis (Real Data: ${salesCount} records)</h4>
-                <p><strong>Daily avg: ₹${dailyAvg.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}</strong> from ${activeDays} active trading days.
-                30-day revenue: ₹${last30Rev.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                (<i class="fas ${growthIcon}"></i> ${growthPct >= 0 ? '+' : ''}${growthPct.toFixed(1)}% vs prior 30d).
-                Week-on-week: ${weekGrowth >= 0 ? '+' : ''}${weekGrowth.toFixed(1)}%.
-                ${salesCount === 0 ? '<br><em> No sales recorded yet   start recording sales to see real insights!</em>' : ''}</p>
-            </div>
-        </div>`);
-
-        // - -- - 2. Forecast Confidence - -- -
-        const salesValues = ts.filter(d => d.totalSales > 0).map(d => d.totalSales);
+        const salesValues = ts.filter(d => d.totalSales > 0).map(d => Number(d.totalSales) || 0);
         const mean = salesValues.length > 0 ? salesValues.reduce((s, v) => s + v, 0) / salesValues.length : 0;
         const variance = salesValues.length > 1 ? salesValues.reduce((s, v) => s + (v - mean) ** 2, 0) / (salesValues.length - 1) : 0;
         const cv = mean > 0 ? (Math.sqrt(variance) / mean * 100) : 0;
-        const confidence = cv < 20 ? 'high' : cv < 40 ? 'moderate' : 'low';
-        const confPct = cv < 20 ? 90 : cv < 40 ? 75 : 60;
-        const forecastedRev = dailyAvg * period * (1 + growthPct / 100);
-        insights.push(`<div class="alert-item">
-            <div class="alert-content">
-                <h4><i class="fas fa-brain"></i> ${model.toUpperCase()} Forecast (${period}-Day)</h4>
-                <p>Projected ${period}-day revenue: <strong>₹${forecastedRev.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}</strong>
-                (using ${activeDays}-day training data).
-                Model confidence: <strong>${confidence} (~${confPct}%)</strong>   coefficient of variation: ${cv.toFixed(1)}%.
-                ${cv > 40 ? 'High volatility detected   consider shorter forecast windows.' : 'Sales are relatively stable   forecasts are reliable.'}</p>
-            </div>
-        </div>`);
+        const confLevel = cv < 20 ? { label: 'High Confidence', badge: 'ok', pct: 90 } : cv < 40 ? { label: 'Moderate', badge: 'warn', pct: 75 } : { label: 'Volatile Data', badge: 'danger', pct: 60 };
 
-        // - -- - 3. Anomaly Detection (real) - -- -
-        const data = ts.map(d => d.totalSales);
-        const anomalies = this.detectAnomalies(data);
-        const anomalyCount = anomalies.filter(Boolean).length;
-        const anomalyRate = data.length > 0 ? (anomalyCount / data.length * 100) : 0;
+        const activeForecast = (this._lastActiveForecast && this._lastActiveForecast.period === period) ? this._lastActiveForecast : null;
+        const forecastModelName = activeForecast ? activeForecast.modelTitle : (model === 'linear' ? 'Linear Regression' : model === 'sarima' ? 'SARIMA v2' : 'LightGBM AI');
+        const forecastedRev = activeForecast ? activeForecast.predTotal : (dailyAvg * period * (1 + growthPct / 100));
+        const forecastedDaily = activeForecast ? activeForecast.predAvg : (forecastedRev / Math.max(1, period));
+        const forecastPacePct = activeForecast ? activeForecast.pctDiff : growthPct;
+
+        const rawSeries = ts.map(d => Number(d.totalSales) || 0);
+        const anomalies = this.detectAnomalies(rawSeries);
         const anomalyDates = [];
-        anomalies.forEach((isAnomaly, i) => { if (isAnomaly && ts[i]) anomalyDates.push(ts[i].date); });
-        insights.push(`<div class="alert-item ${anomalyCount > 5 ? 'alert-item--warning' : ''}">
-            <div class="alert-content">
-                <h4><i class="fas fa-exclamation-triangle"></i> Anomaly Detection</h4>
-                <p>Found <strong>${anomalyCount} anomalies</strong> (${anomalyRate.toFixed(1)}% of ${data.length} days).
-                ${anomalyCount > 0 ? `Recent anomaly dates: ${anomalyDates.slice(-3).join(', ')}.` : 'No anomalies detected.'}
-                ${anomalyCount > 5 ? ' High anomaly rate may indicate promotions, stock issues, or supply disruptions.' :
-                anomalyCount > 0 ? ' Low anomaly count   normal for occasional promotions or events.' : ' Stable sales pattern.'}</p>
-            </div>
-        </div>`);
+        anomalies.forEach((flag, i) => { if (flag && ts[i]) anomalyDates.push(ts[i].date); });
+        const anomalyCount = anomalyDates.length;
+        const anomalyRate = rawSeries.length > 0 ? (anomalyCount / rawSeries.length) * 100 : 0;
 
-        // - -- - 4. Seasonal Analysis (real computed) - -- -
-        const sm = this.getSeasonalMultiplier();
-        const currentMonth = new Date().getMonth();
-        const curSeason = sm[currentMonth];
+        const sm = this.calculateSeasonalIndex();
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        const peakIdx = sm.indexOf(Math.max(...sm));
-        const troughIdx = sm.indexOf(Math.min(...sm.filter(v => v > 0)));
-        const seasonLabel = curSeason > 1.15 ? 'peak season' : curSeason < 0.85 ? 'off-season' : 'normal season';
-        insights.push(`<div class="alert-item">
-            <div class="alert-content">
-                <h4><i class="fas fa-calendar-alt"></i> Seasonal Intelligence (Computed from Your Data)</h4>
-                <p>Current month (${months[currentMonth]}): <strong>${seasonLabel}</strong>   demand index ${curSeason.toFixed(2)}x.
-                ${sm[peakIdx] > 1 ? `Peak month: <strong>${months[peakIdx]}</strong> (${((sm[peakIdx] - 1) * 100).toFixed(0)}% above average).` : ''}
-                ${sm[troughIdx] < 1 ? `Lowest month: <strong>${months[troughIdx]}</strong> (${((1 - sm[troughIdx]) * 100).toFixed(0)}% below average).` : ''}
-                ${salesCount < 30 ? '<br><em>Note: Seasonal patterns need 60+ days of sales data for accuracy.</em>' : ''}</p>
-            </div>
-        </div>`);
+        const activeMonths = sm.map((v, i) => ({ month: months[i], idx: v })).filter(x => x.idx > 0);
+        const peakMonth = activeMonths.length ? [...activeMonths].sort((a, b) => b.idx - a.idx)[0] : null;
+        const slowMonth = activeMonths.length ? [...activeMonths].sort((a, b) => a.idx - b.idx)[0] : null;
 
-        // - -- - 5. Procurement (real stock analysis) - -- -
-        const lowStock = products.filter(p => (p.currentStock || 0) <= (p.minimumStock || 0));
-        const criticalStock = products.filter(p => {
-            const vel = p.salesVelocity || 1;
-            return vel > 0 && (p.currentStock / vel) < 7;
+        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const dowBuckets = Array.from({ length: 7 }, () => []);
+        ts.forEach(d => {
+            const dt = new Date(d.date);
+            if (!isNaN(dt) && d.totalSales > 0) dowBuckets[dt.getDay()].push(Number(d.totalSales) || 0);
         });
-        insights.push(`<div class="alert-item ${criticalStock.length > 0 ? 'alert-item--warning' : ''}">
-            <div class="alert-content">
-                <h4><i class="fas fa-shopping-cart"></i> Procurement Intelligence</h4>
-                <p><strong>${lowStock.length}</strong> products below minimum stock. <strong>${criticalStock.length}</strong> products will stockout within 7 days.
-                ${lowStock.length > 0 ? `<br>Reorder now: ${lowStock.slice(0, 5).map(p => p.name).join(', ')}${lowStock.length > 5 ? ` +${lowStock.length - 5} more` : ''}.` : ' All products above minimum stock.'}
-                ${criticalStock.length > 0 ? `<br>Critical: ${criticalStock.slice(0, 3).map(p => `${p.name} (~${Math.floor(p.currentStock / (p.salesVelocity || 1))}d left)`).join(', ')}.` : ''}</p>
-            </div>
-        </div>`);
+        const dowStats = dowBuckets.map((arr, i) => ({ day: dayNames[i], avg: arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0 })).filter(x => x.avg > 0);
+        const bestWeekday = dowStats.length ? [...dowStats].sort((a, b) => b.avg - a.avg)[0] : null;
+        const curMonthIdx = sm[new Date().getMonth()] || 1.0;
 
-        // - -- - 6. AI Business Recommendations - -- -
+        const lowStock = products.filter(p => (p.currentStock || 0) <= (p.minimumStock || 0));
+        const criticalStock = products
+            .map(p => {
+                const dailyVel = (Number(p.salesVelocity) || 0) / 7;
+                const daysLeft = dailyVel > 0 ? (Number(p.currentStock) || 0) / dailyVel : 999;
+                return { name: p.name, stock: p.currentStock || 0, daysLeft };
+            })
+            .filter(p => p.daysLeft < 7)
+            .sort((a, b) => a.daysLeft - b.daysLeft);
+
         const totalInvValue = products.reduce((s, p) => s + (p.costPrice || 0) * (p.currentStock || 0), 0);
         const avgMargin = products.length > 0 ? products.reduce((s, p) => {
             const m = p.sellingPrice > 0 ? ((p.sellingPrice - (p.costPrice || 0)) / p.sellingPrice * 100) : 0;
             return s + m;
         }, 0) / products.length : 0;
-        const highMarginProducts = products.filter(p => p.sellingPrice > 0 && ((p.sellingPrice - (p.costPrice || 0)) / p.sellingPrice * 100) > 35);
-        const lowMarginHighVelocity = products.filter(p => {
-            const m = p.sellingPrice > 0 ? ((p.sellingPrice - (p.costPrice || 0)) / p.sellingPrice * 100) : 0;
-            return m < 15 && (p.salesVelocity || 0) > 3;
-        });
+
+        const badgeEl = document.getElementById('insightsMetaBadge');
+        if (badgeEl) {
+            badgeEl.textContent = `${forecastModelName} · ${period}d · ${salesCount} records`;
+            badgeEl.className = 'chart-badge chart-badge--ok';
+        }
+
+        const card = ({ icon, iconTone, title, badgeText, badgeTone, metric, submetric, bullets, chips, full }) => `
+            <div class="ai-insight-card ${full ? 'ai-insight-card--full' : ''}">
+                <div class="ai-insight-top">
+                    <div class="ai-insight-title-group">
+                        <span class="ai-insight-icon ai-insight-icon--${iconTone}"><i class="fas ${icon}"></i></span>
+                        <h4 class="ai-insight-title">${title}</h4>
+                    </div>
+                    <span class="chart-badge chart-badge--${badgeTone}">${badgeText}</span>
+                </div>
+                <div class="ai-insight-hero">
+                    <span class="ai-insight-metric">${metric}</span>
+                    <span class="ai-insight-submetric">${submetric}</span>
+                </div>
+                <ul class="ai-insight-list">
+                    ${bullets.map(b => `<li><i class="fas fa-circle-check" style="color:${b.color || '#3b82f6'};"></i><span>${b.text}</span></li>`).join('')}
+                </ul>
+                ${chips && chips.length ? `<div class="ai-chip-row">${chips.map(c => `<span class="ai-mini-chip">${esc(c)}</span>`).join('')}</div>` : ''}
+            </div>
+        `;
 
         const recs = [];
-        if (growthPct > 10) recs.push(`📈 Revenue is growing ${growthPct.toFixed(0)}% - consider increasing stock of top-selling items to capitalise on momentum.`);
-        if (growthPct < -10) recs.push(`📉 Revenue declining ${Math.abs(growthPct).toFixed(0)}% - review pricing strategy, run promotions, or reduce slow-movers.`);
-        if (lowMarginHighVelocity.length > 0) recs.push(`💰 ${lowMarginHighVelocity.length} fast-selling products have margins below 15% - renegotiate supplier rates or increase selling prices by 5-10%.`);
-        if (highMarginProducts.length > 0) recs.push(`⭐ ${highMarginProducts.length} products with 35%+ margins - prioritise stock availability for: ${highMarginProducts.slice(0, 3).map(p => p.name).join(', ')}.`);
-        if (criticalStock.length > 0) recs.push(`🚨 ${criticalStock.length} items stockout imminent - place emergency orders today to prevent lost sales.`);
-        if (totalInvValue > dailyAvg * 60) recs.push(`📦 Inventory value (₹${(totalInvValue / 1000).toFixed(0)}K) covers ${(totalInvValue / dailyAvg).toFixed(0)} days of sales - consider reducing slow-moving stock to free up capital.`);
-        if (avgMargin < 20) recs.push(`⚠️ Average margin ${avgMargin.toFixed(1)}% is below healthy (25%+) - audit cost prices and negotiate bulk discounts.`);
-        if (avgMargin >= 30) recs.push(`✅ Strong average margin of ${avgMargin.toFixed(1)}% - maintain current pricing strategy.`);
-        if (salesCount === 0) recs.push('💡 Start recording sales to unlock AI-powered insights, demand forecasting, and stock optimisation.');
-        if (recs.length === 0) recs.push('✅ Your business metrics look healthy. Continue monitoring for emerging trends.');
+        if (criticalStock.length > 0) recs.push({ color: '#ef4444', text: `<strong>Urgent Reorder:</strong> ${criticalStock.length} item(s) have under 7 days of stock left (${esc(criticalStock.slice(0, 3).map(p => `${p.name} ~${Math.floor(p.daysLeft)}d`).join(', '))}).` });
+        if (growthPct >= 8) recs.push({ color: '#10b981', text: `<strong>Demand Rising (+${growthPct.toFixed(1)}%):</strong> Increase buffer on fastest-moving SKUs ahead of weekend peaks.` });
+        if (growthPct <= -8) recs.push({ color: '#f59e0b', text: `<strong>Revenue Soft (${growthPct.toFixed(1)}%):</strong> Run bundle discounts or feature slower items during mid-week dips.` });
+        if (bestWeekday) recs.push({ color: '#3b82f6', text: `<strong>Staffing &amp; Fresh Stock:</strong> Schedule deliveries just before <strong>${bestWeekday.day}</strong> (highest day avg ${this._formatINR(bestWeekday.avg)}).` });
+        if (avgMargin < 20 && products.length > 0) recs.push({ color: '#f59e0b', text: `<strong>Margin Watch:</strong> Average store margin is <strong>${avgMargin.toFixed(1)}%</strong> — review supplier cost or top-volume pricing.` });
+        if (totalInvValue > 0 && dailyAvg > 0 && totalInvValue > dailyAvg * 60) recs.push({ color: '#8b5cf6', text: `<strong>Working Capital:</strong> Current stock value (${this._formatINR(totalInvValue)}) covers ~${Math.round(totalInvValue / dailyAvg)} days of sales — avoid over-ordering slow movers.` });
+        if (recs.length === 0) recs.push({ color: '#10b981', text: `<strong>Healthy Operations:</strong> Revenue, stock levels, and margins look balanced. Keep tracking weekly trends.` });
 
-        insights.push(`<div class="alert-item">
-            <div class="alert-content">
-                <h4><i class="fas fa-robot"></i> AI Strategy Recommendations</h4>
-                <ul style="margin:8px 0 0 16px;line-height:1.8;">${recs.map(r => `<li>${r}</li>`).join('')}</ul>
-            </div>
-        </div>`);
+        const cardsHtml = [
+            card({
+                icon: 'fa-chart-line',
+                iconTone: growthPct >= 0 ? 'green' : 'amber',
+                title: 'Revenue & Pace',
+                badgeText: `${growthPct >= 0 ? '+' : ''}${growthPct.toFixed(1)}% 30d`,
+                badgeTone: growthPct >= 0 ? 'ok' : 'warn',
+                metric: `${this._formatINR(dailyAvg)} / day`,
+                submetric: `${activeDays} active days`,
+                bullets: [
+                    { color: '#3b82f6', text: `Last 30 days total: <strong>${this._formatINR(last30Rev)}</strong> (${salesCount} orders analyzed)` },
+                    { color: weekGrowth >= 0 ? '#10b981' : '#ef4444', text: `Week-over-week pace: <strong>${weekGrowth >= 0 ? '+' : ''}${weekGrowth.toFixed(1)}%</strong>` }
+                ]
+            }),
+            card({
+                icon: 'fa-brain',
+                iconTone: 'blue',
+                title: `${forecastModelName} (${period}d Outlook)`,
+                badgeText: `${confLevel.label} (~${confLevel.pct}%)`,
+                badgeTone: confLevel.badge,
+                metric: this._formatINR(forecastedRev),
+                submetric: `~${this._formatINR(forecastedDaily)} / day expected`,
+                bullets: [
+                    { color: forecastPacePct >= 0 ? '#10b981' : '#f59e0b', text: `Expected pace vs past 30d: <strong>${forecastPacePct >= 0 ? '+' : ''}${forecastPacePct.toFixed(1)}%</strong>` },
+                    { color: '#8b5cf6', text: `Daily volatility (CV): <strong>${cv.toFixed(1)}%</strong> (${cv > 40 ? 'prefer 7–14d horizon' : 'stable enough for 30d planning'})` }
+                ]
+            }),
+            card({
+                icon: 'fa-bolt',
+                iconTone: anomalyCount > 5 ? 'amber' : 'purple',
+                title: 'Unusual Sales Days',
+                badgeText: anomalyCount === 0 ? 'All Normal' : `${anomalyCount} Flagged`,
+                badgeTone: anomalyCount > 5 ? 'warn' : 'ok',
+                metric: `${anomalyCount} / ${rawSeries.length} days`,
+                submetric: `${anomalyRate.toFixed(1)}% spike/drop rate`,
+                bullets: [
+                    { color: '#3b82f6', text: anomalyCount > 0 ? `Days outside normal range (mean ± 2σ) point to promos, holidays, or stockouts.` : `No extreme outlier days detected — revenue stays consistently steady.` }
+                ],
+                chips: anomalyDates.slice(-4)
+            }),
+            card({
+                icon: 'fa-calendar-alt',
+                iconTone: 'purple',
+                title: 'Seasonality & Best Days',
+                badgeText: bestWeekday ? `Peak: ${bestWeekday.day}` : 'Seasonal',
+                badgeTone: 'ok',
+                metric: bestWeekday ? `${bestWeekday.day} (${this._formatINR(bestWeekday.avg)})` : `${curMonthIdx.toFixed(2)}× Index`,
+                submetric: activeMonths.length > 0 ? `${activeMonths.length} active months` : 'Needs 30+ days',
+                bullets: [
+                    { color: '#10b981', text: peakMonth ? `Strongest month so far: <strong>${peakMonth.month}</strong> (${peakMonth.idx.toFixed(2)}× average)` : `Record more months to reveal monthly seasonal peaks.` },
+                    { color: '#f59e0b', text: slowMonth ? `Slowest active month: <strong>${slowMonth.month}</strong> (${slowMonth.idx.toFixed(2)}× average)` : `Best weekday rhythm uses actual daily store totals.` }
+                ]
+            }),
+            card({
+                icon: 'fa-boxes-stacked',
+                iconTone: criticalStock.length > 0 ? 'red' : 'green',
+                title: 'Stock & Reorder Health',
+                badgeText: criticalStock.length > 0 ? `${criticalStock.length} Critical` : 'Healthy Stock',
+                badgeTone: criticalStock.length > 0 ? 'danger' : 'ok',
+                metric: `${criticalStock.length} critical (<7d)`,
+                submetric: `${lowStock.length} below min stock`,
+                bullets: [
+                    { color: criticalStock.length > 0 ? '#ef4444' : '#10b981', text: criticalStock.length > 0 ? `Items below 7-day supply need POs placed immediately.` : `No product is currently projected to run out within 7 days.` },
+                    { color: '#3b82f6', text: `Total inventory value: <strong>${this._formatINR(totalInvValue)}</strong> · Avg margin: <strong>${avgMargin.toFixed(1)}%</strong>` }
+                ],
+                chips: criticalStock.slice(0, 4).map(p => `${p.name} (~${Math.floor(p.daysLeft)}d)`)
+            }),
+            card({
+                icon: 'fa-list-check',
+                iconTone: 'green',
+                title: 'Recommended Actions Now',
+                badgeText: `${recs.length} Action${recs.length > 1 ? 's' : ''}`,
+                badgeTone: 'ok',
+                metric: `${products.length} SKUs Monitored`,
+                submetric: `Updated ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`,
+                bullets: recs
+            })
+        ];
 
-        insightsDiv.innerHTML = insights.join('');
+        insightsDiv.innerHTML = `<div class="ai-insights-grid">${cardsHtml.join('')}</div>`;
 
         // â"€â"€ Gemini AI Enhancement â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€\_prediction
         const aiKey = localStorage.getItem('gemini_api_key');
         if (aiKey) {
+            const grid = insightsDiv.querySelector('.ai-insights-grid');
             const aiCard = document.createElement('div');
-            aiCard.className = 'alert-item';
-            aiCard.style.cssText = 'border-left-color:#4285F4;';
-            aiCard.innerHTML = `<div class="alert-content"><h4><i class="fas fa-robot" style="color:#4285F4;margin-right:6px;"></i>AI Forecast Commentary <small style="font-weight:400;color:var(--color-text-secondary);">(Gemini AI)</small></h4><p id="aiPredictionText"><i class="fas fa-spinner fa-spin"></i> Generating AI analysis...</p></div>`;
-            insightsDiv.appendChild(aiCard);
-            const ts2 = this.realSalesTimeSeries || [];
-            const last30Rev2 = ts2.slice(-30).reduce((s, d) => s + d.totalSales, 0);
-            const activeDays2 = ts2.filter(d => d.totalSales > 0).length;
-            const dailyAvg2 = activeDays2 > 0 ? (ts2.reduce((s, d) => s + d.totalSales, 0) / activeDays2) : 0;
-            const prev7 = ts2.slice(-14, -7).reduce((s, d) => s + d.totalSales, 0);
-            const last7 = ts2.slice(-7).reduce((s, d) => s + d.totalSales, 0);
-            const wkTrend = prev7 > 0 ? ((last7 - prev7) / prev7 * 100).toFixed(1) : '0';
-            const top5 = (this.products || []).sort((a, b) => (b.sellingPrice * (b.salesVelocity || 0)) - (a.sellingPrice * (a.salesVelocity || 0))).slice(0, 5);
-            const risks = (this.products || []).filter(p => (p.salesVelocity || 0) > 0 && p.currentStock / (p.salesVelocity || 1) <= 7).slice(0, 4);
-            const prompt = `You are a retail forecast analyst. Give 4 concise bullet points on the ${period}-day ${type} outlook for a small Indian retail store.\nKey data — Model: ${model}, Daily avg rev: Rs.${dailyAvg2.toFixed(0)}, Last 30d: Rs.${last30Rev2.toFixed(0)}, WoW trend: ${wkTrend}%, Sales records: ${this._realSaleCount || 0}, Top products: ${top5.map(p => p.name).join(', ')}, Stockout risks: ${risks.length > 0 ? risks.map(p => p.name).join(', ') : 'None'}.\nBullets must cover: (1) ${period}-day revenue forecast, (2) biggest risk, (3) one action to take this week, (4) forecast confidence. Use - bullet format, be brief.`;
+            aiCard.className = 'ai-insight-card ai-insight-card--full';
+            aiCard.innerHTML = `
+                <div class="ai-insight-top">
+                    <div class="ai-insight-title-group">
+                        <span class="ai-insight-icon ai-insight-icon--blue"><i class="fas fa-robot"></i></span>
+                        <h4 class="ai-insight-title">AI Forecast Commentary (Gemini)</h4>
+                    </div>
+                    <span class="chart-badge">Live AI Summary</span>
+                </div>
+                <div id="aiPredictionText" style="font-size:0.86rem;color:var(--color-text-secondary);"><i class="fas fa-spinner fa-spin"></i> Generating AI analysis...</div>
+            `;
+            grid.appendChild(aiCard);
+
+            const wkTrend = prev7Rev > 0 ? ((last7Rev - prev7Rev) / prev7Rev * 100).toFixed(1) : '0';
+            const top5 = [...products].sort((a, b) => (b.sellingPrice * (b.salesVelocity || 0)) - (a.sellingPrice * (a.salesVelocity || 0))).slice(0, 5);
+            const prompt = `You are a retail forecast analyst. Give 4 concise bullet points on the ${period}-day ${type} outlook for a small Indian retail store.\nKey data — Model: ${forecastModelName}, Projected: Rs.${forecastedRev.toFixed(0)}, Daily avg rev: Rs.${dailyAvg.toFixed(0)}, Last 30d: Rs.${last30Rev.toFixed(0)}, WoW trend: ${wkTrend}%, Sales records: ${salesCount}, Top products: ${top5.map(p => p.name).join(', ')}, Stockout risks (<7d): ${criticalStock.length > 0 ? criticalStock.slice(0, 4).map(p => p.name).join(', ') : 'None'}.\nBullets must cover: (1) ${period}-day revenue outlook, (2) biggest risk, (3) one action to take this week, (4) forecast confidence. Use - bullet format, be brief.`;
             this.callGemini(aiKey, prompt, { temperature: 0.6, maxOutputTokens: 400 })
                 .then(txt => {
-                    const html = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/^[-•]\s?(.+)$/gm, '<li style="margin:5px 0;">$1</li>').replace(/\n/g, '');
+                    const html = txt.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/^[-•]\s?(.+)$/gm, '<li style="margin:4px 0;">$1</li>').replace(/\n/g, '');
                     const el = document.getElementById('aiPredictionText');
-                    if (el) el.innerHTML = `<ul style="margin:4px 0;padding-left:16px;">${html}</ul>`;
+                    if (el) el.innerHTML = `<ul style="margin:4px 0 0 18px;padding:0;line-height:1.55;">${html}</ul>`;
                 }).catch(err => {
                     const el = document.getElementById('aiPredictionText');
-                    if (el) el.innerHTML = '<span style="color:#f59e0b;font-size:0.8rem;">AI unavailable: ' + err.message + '</span>';
+                    if (el) el.innerHTML = '<span style="color:#f59e0b;font-size:0.82rem;">AI unavailable: ' + esc(err.message) + '</span>';
                 });
         }
     }
 
     exportAnalytics() {
-        const period = parseInt(document.getElementById('predictionPeriod').value) || 30;
-        const type = document.getElementById('predictionType').value || 'sales';
-        const aggregation = document.getElementById('aggregationLevel').value || 'weekly';
-        const model = document.getElementById('forecastModel').value || 'sarima';
+        const period = parseInt(document.getElementById('predictionPeriod')?.value, 10) || 30;
+        const type = this._getActivePredictionType();
+        const aggregation = document.getElementById('aggregationLevel')?.value || 'weekly';
+        const model = document.getElementById('forecastModel')?.value || 'lightgbm';
 
         const analytics = {
             timestamp: new Date().toISOString(),
@@ -4040,6 +4683,7 @@ Use the actual product names. Be specific and concise for a small retail owner.`
             },
             historicalData: this.aggregatedData,
             forecasts: {
+                lightgbm: this._lastLightGBMForecast?.point || null,
                 sarima: this.sarimaForecast(
                     (this.extendedSalesData || this.salesData).map(d => d.totalSales), period
                 ),
@@ -4152,64 +4796,73 @@ Use the actual product names. Be specific and concise for a small retail owner.`
 
     createInventoryPredictionChart(period) {
         const ctx = document.getElementById('inventoryPredictionChart');
-        if (!ctx) return;
+        if (!ctx) return 0;
 
-        // Predict inventory levels based on sales velocity and current stock
-        const predictions = this.products.map(product => {
-            const dailySales = product.salesVelocity / 7; // Weekly to daily
-            const daysToDepletion = product.currentStock / dailySales;
-            const futureLevels = [];
+        const ranked = (this.products || [])
+            .map(p => {
+                const dailyRate = Math.max(0, (Number(p.salesVelocity) || 0) / 7);
+                const stock = Math.max(0, Number(p.currentStock) || 0);
+                const rawDays = stock <= 0 ? 0 : (dailyRate > 0 ? stock / dailyRate : 365);
+                const daysLeft = +Math.min(90, rawDays).toFixed(1);
+                return {
+                    name: p.name.length > 22 ? p.name.slice(0, 20) + '…' : p.name,
+                    stock,
+                    dailyRate,
+                    daysLeft,
+                    urgent: rawDays < 7
+                };
+            })
+            .sort((a, b) => a.daysLeft - b.daysLeft);
 
-            for (let day = 0; day < period; day++) {
-                const remaining = Math.max(0, product.currentStock - (dailySales * day));
-                futureLevels.push(remaining);
-            }
+        const topRunway = ranked.slice(0, 8);
+        const urgentCount = ranked.filter(r => r.urgent).length;
 
-            return {
-                name: product.name,
-                current: product.currentStock,
-                min: product.minimumStock,
-                levels: futureLevels
-            };
-        });
-
-        const labels = Array.from({ length: period }, (_, i) => `Day ${i + 1}`);
+        const badge = document.getElementById('badgeInventoryPrediction');
+        if (badge) {
+            badge.textContent = urgentCount > 0 ? `${urgentCount} < 7d` : 'Healthy';
+            badge.className = `chart-badge ${urgentCount > 0 ? 'chart-badge--danger' : 'chart-badge--ok'}`;
+        }
 
         if (this.charts.inventoryPredictionChart) {
             this.charts.inventoryPredictionChart.destroy();
         }
 
         this.charts.inventoryPredictionChart = new Chart(ctx, {
-            type: 'line',
+            type: 'bar',
             data: {
-                labels: labels,
-                datasets: predictions.slice(0, 5).map((pred, index) => ({
-                    label: pred.name,
-                    data: pred.levels,
-                    borderColor: `hsl(${index * 60}, 70%, 50%)`,
-                    backgroundColor: `hsla(${index * 60}, 70%, 50%, 0.1)`,
-                    tension: 0.1
-                }))
+                labels: topRunway.map(r => r.name),
+                datasets: [{
+                    label: 'Days of Stock Left',
+                    data: topRunway.map(r => r.daysLeft),
+                    backgroundColor: topRunway.map(r =>
+                        r.daysLeft < 7 ? 'rgba(239, 68, 68, 0.78)' :
+                            r.daysLeft <= 14 ? 'rgba(245, 158, 11, 0.75)' : 'rgba(16, 185, 129, 0.72)'
+                    ),
+                    borderRadius: 6
+                }]
             },
             options: {
+                indexAxis: 'y',
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Inventory Depletion Prediction'
+                    title: { display: false },
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: c => {
+                                const r = topRunway[c.dataIndex];
+                                return `${r.daysLeft} days left (Stock: ${r.stock} units, ~${r.dailyRate.toFixed(1)}/day)`;
+                            }
+                        }
                     }
                 },
                 scales: {
-                    y: {
-                        beginAtZero: true,
-                        title: {
-                            display: true,
-                            text: 'Stock Level'
-                        }
-                    }
+                    x: { beginAtZero: true, title: { display: true, text: 'Days Left (capped at 90d)' } }
                 }
             }
         });
+        return urgentCount;
     }
 
     createSeasonalTrendsChart() {
@@ -4273,82 +4926,72 @@ Use the actual product names. Be specific and concise for a small retail owner.`
 
     createDemandPredictionChart(period) {
         const ctx = document.getElementById('demandPredictionChart');
-        if (!ctx) return;
+        if (!ctx) return '';
 
-        // Predict demand based on sales velocity and seasonal factors
-        const demandData = this.products.map(product => {
-            const baseDemand = product.salesVelocity;
-            const seasonalMultiplier = this.getSeasonalMultiplier();
-            const trend = 1.02; // 2% growth trend
+        const seasonalMultipliers = this.getSeasonalMultiplier();
+        const horizonMonth = new Date(Date.now() + Math.floor(period / 2) * 86400000).getMonth();
+        const rawFactor = Number(seasonalMultipliers[horizonMonth]) || 1.0;
+        const seasonFactor = rawFactor > 0 ? Math.min(1.3, Math.max(0.75, rawFactor)) : 1.0;
 
-            const predictions = [];
-            for (let day = 0; day < period; day++) {
-                const seasonal = seasonalMultiplier[new Date(Date.now() + day * 24 * 60 * 60 * 1000).getMonth()];
-                const predicted = baseDemand * seasonal * Math.pow(trend, day / 30);
-                predictions.push(predicted);
-            }
-
-            return {
-                name: product.name,
-                predictions: predictions
-            };
-        });
-
-        const labels = Array.from({ length: period }, (_, i) => `Day ${i + 1}`);
+        const topSkus = (this.products || [])
+            .map(p => {
+                const dailyRate = (Number(p.salesVelocity) || 0) / 7;
+                const expectedDemand = Math.round(dailyRate * period * seasonFactor);
+                return {
+                    fullName: p.name,
+                    name: p.name.length > 22 ? p.name.slice(0, 20) + '…' : p.name,
+                    currentStock: Math.max(0, Number(p.currentStock) || 0),
+                    expectedDemand
+                };
+            })
+            .sort((a, b) => b.expectedDemand - a.expectedDemand)
+            .slice(0, 7);
 
         if (this.charts.demandPredictionChart) {
             this.charts.demandPredictionChart.destroy();
         }
 
         this.charts.demandPredictionChart = new Chart(ctx, {
-            type: 'line',
+            type: 'bar',
             data: {
-                labels: labels,
-                datasets: demandData.slice(0, 5).map((item, index) => ({
-                    label: item.name,
-                    data: item.predictions,
-                    borderColor: `hsl(${index * 72}, 70%, 50%)`,
-                    backgroundColor: `hsla(${index * 72}, 70%, 50%, 0.1)`,
-                    tension: 0.1
-                }))
+                labels: topSkus.map(s => s.name),
+                datasets: [{
+                    label: `Expected ${period}d Demand (Units)`,
+                    data: topSkus.map(s => s.expectedDemand),
+                    backgroundColor: 'rgba(139, 92, 246, 0.72)',
+                    borderRadius: 5
+                }, {
+                    label: 'Current Stock (Units)',
+                    data: topSkus.map(s => s.currentStock),
+                    backgroundColor: topSkus.map(s => s.currentStock < s.expectedDemand ? 'rgba(239, 68, 68, 0.75)' : 'rgba(16, 185, 129, 0.72)'),
+                    borderRadius: 5
+                }]
             },
             options: {
+                indexAxis: 'y',
                 responsive: true,
+                maintainAspectRatio: false,
                 plugins: {
-                    title: {
-                        display: true,
-                        text: 'Demand Prediction'
-                    }
+                    title: { display: false },
+                    tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.raw} units` } }
                 },
                 scales: {
-                    y: {
-                        beginAtZero: true,
-                        title: {
-                            display: true,
-                            text: 'Predicted Demand'
-                        }
-                    }
+                    x: { beginAtZero: true, title: { display: true, text: 'Units' } }
                 }
             }
         });
+        return topSkus[0] ? topSkus[0].fullName : '';
     }
 
     linearRegressionForecast(data, periods) {
-        const n = data.length;
-        const x = Array.from({ length: n }, (_, i) => i);
-        const y = data;
-
-        const sumX = x.reduce((a, b) => a + b, 0);
-        const sumY = y.reduce((a, b) => a + b, 0);
-        const sumXY = x.reduce((sum, xi, i) => sum + xi * y[i], 0);
-        const sumXX = x.reduce((sum, xi) => sum + xi * xi, 0);
-
-        const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
-        const intercept = (sumY - slope * sumX) / n;
+        const vals = (data || []).map(v => Math.max(0, Number(v) || 0));
+        const n = vals.length;
+        if (n === 0 || periods <= 0) return Array(Math.max(0, periods)).fill(0);
+        const { slope, intercept } = this._olsLine(vals);
 
         const forecast = [];
         for (let i = 0; i < periods; i++) {
-            forecast.push(intercept + slope * (n + i));
+            forecast.push(Math.round(Math.max(0, intercept + slope * (n + i)) * 100) / 100);
         }
 
         return forecast;
@@ -4427,8 +5070,8 @@ Use the actual product names. Be specific and concise for a small retail owner.`
     }
 
     exportPredictions() {
-        const period = parseInt(document.getElementById('predictionPeriod').value) || 30;
-        const type = document.getElementById('predictionType').value || 'sales';
+        const period = parseInt(document.getElementById('predictionPeriod')?.value, 10) || 30;
+        const type = this._getActivePredictionType();
 
         const predictions = {
             period: period,
@@ -4461,199 +5104,286 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         const container = document.getElementById('dynamicStrategyInsights');
         if (!container) return;
 
-        const products = this.products;
+        const products = this.products || [];
         const ts = this.realSalesTimeSeries || [];
+        const esc = str => String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        const dailyRate = p => Math.max(0, (Number(p.salesVelocity) || 0) / 7);
+        const fmtDays = d => d < 1 ? '<1d left' : `${d.toFixed(1).replace(/\.0$/, '')}d left`;
 
-        // - -- - Stock-Out Risk - -- -
-        const stockOutRisk = products.filter(p => {
-            const velocity = p.salesVelocity || 1;
-            const daysLeft = velocity > 0 ? Math.floor(p.currentStock / velocity) : 999;
-            return daysLeft <= 7 && p.currentStock > 0;
-        }).map(p => ({
-            name: p.name,
-            stock: p.currentStock,
-            velocity: p.salesVelocity || 1,
-            daysLeft: Math.floor(p.currentStock / (p.salesVelocity || 1))
-        })).sort((a, b) => a.daysLeft - b.daysLeft).slice(0, 5);
+        // 1. Stock-Out Risk (using daily rate = weekly salesVelocity / 7)
+        const stockOutRisk = products
+            .map(p => {
+                const rate = dailyRate(p);
+                const stock = Math.max(0, Number(p.currentStock) || 0);
+                const daysLeft = stock <= 0 ? 0 : (rate > 0 ? stock / rate : 999);
+                return { name: p.name, stock, rate, daysLeft };
+            })
+            .filter(r => r.daysLeft <= 7)
+            .sort((a, b) => a.daysLeft - b.daysLeft)
+            .slice(0, 5);
 
-        // - -- - Overstock Warning - -- -
-        const overstocked = products.filter(p => {
-            const velocity = p.salesVelocity || 1;
-            const daysOfStock = velocity > 0 ? p.currentStock / velocity : 999;
-            return daysOfStock > 60 && p.currentStock > 20;
-        }).map(p => ({
-            name: p.name,
-            stock: p.currentStock,
-            daysOfStock: Math.floor(p.currentStock / (p.salesVelocity || 1)),
-            value: p.costPrice * p.currentStock
-        })).sort((a, b) => b.daysOfStock - a.daysOfStock).slice(0, 5);
+        // 2. Overstock Warning (>60 days of supply)
+        const overstocked = products
+            .map(p => {
+                const rate = dailyRate(p);
+                const stock = Math.max(0, Number(p.currentStock) || 0);
+                const daysOfStock = rate > 0 ? stock / rate : (stock > 20 ? 999 : 0);
+                const unitVal = Number(p.costPrice) > 0 ? Number(p.costPrice) : (Number(p.sellingPrice) || 0);
+                return { name: p.name, stock, daysOfStock: Math.round(daysOfStock), value: unitVal * stock };
+            })
+            .filter(r => r.daysOfStock > 60 && r.stock > 20)
+            .sort((a, b) => b.daysOfStock - a.daysOfStock)
+            .slice(0, 5);
 
-        // - -- - Margin Opportunities - -- -
-        const lowMarginProducts = products.filter(p => {
-            const margin = p.costPrice > 0 ? ((p.sellingPrice - p.costPrice) / p.costPrice * 100) : 0;
-            return margin < 15 && margin >= 0 && p.currentStock > 0;
-        }).map(p => ({
-            name: p.name,
-            margin: p.costPrice > 0 ? ((p.sellingPrice - p.costPrice) / p.costPrice * 100) : 0,
-            suggestedPrice: Math.ceil(p.costPrice * 1.25)
-        })).slice(0, 5);
+        // 3. Cost-Price / Margin Analysis (avoid contradicting cards when costPrice is missing)
+        const pricedProducts = products.filter(p => (Number(p.costPrice) || 0) > 0 && (Number(p.sellingPrice) || 0) > 0);
+        const hasCostData = pricedProducts.length > 0;
+        const lowMarginProducts = pricedProducts
+            .map(p => ({
+                name: p.name,
+                margin: ((p.sellingPrice - p.costPrice) / p.sellingPrice) * 100,
+                suggestedPrice: Math.ceil(p.costPrice / 0.8)
+            }))
+            .filter(r => r.margin < 15 && r.margin >= 0)
+            .sort((a, b) => a.margin - b.margin)
+            .slice(0, 5);
 
-        // - -- - Revenue Trend - -- -
-        const totalRevenue = ts.reduce((s, d) => s + d.totalSales, 0);
+        const highMargin = pricedProducts
+            .map(p => ({
+                name: p.name,
+                margin: ((p.sellingPrice - p.costPrice) / p.sellingPrice) * 100,
+                sellingPrice: p.sellingPrice
+            }))
+            .filter(r => r.margin > 25)
+            .sort((a, b) => b.margin - a.margin)
+            .slice(0, 5);
+
+        // 4. Revenue & Week-over-Week Trend (clean day span label)
+        const totalRevenue = ts.reduce((s, d) => s + (Number(d.totalSales) || 0), 0);
+        const spanDays = ts.length || 0;
         const recentDays = ts.slice(-7);
         const olderDays = ts.slice(-14, -7);
-        const recentAvg = recentDays.length > 0 ? recentDays.reduce((s, d) => s + d.totalSales, 0) / recentDays.length : 0;
-        const olderAvg = olderDays.length > 0 ? olderDays.reduce((s, d) => s + d.totalSales, 0) / olderDays.length : 0;
+        const recentAvg = recentDays.length > 0 ? recentDays.reduce((s, d) => s + (Number(d.totalSales) || 0), 0) / recentDays.length : 0;
+        const olderAvg = olderDays.length > 0 ? olderDays.reduce((s, d) => s + (Number(d.totalSales) || 0), 0) / olderDays.length : 0;
         const trendPct = olderAvg > 0 ? ((recentAvg - olderAvg) / olderAvg * 100) : 0;
-        const trendDir = trendPct >= 0 ? '📈' : '📉';
         const trendColor = trendPct >= 0 ? '#10b981' : '#ef4444';
 
-        container.innerHTML = `
-            <div class="stats-grid" style="margin-bottom:20px;">
-                <div class="stat-card">
-                    <div class="stat-icon" style="background:rgba(0,102,255,0.12);color:#0066FF;"><i class="fas fa-rupee-sign"></i></div>
-                    <div class="stat-info"><h3>₹${totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 0 })}</h3><p>Total Revenue (90d)</p></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-icon" style="background:rgba(${trendPct >= 0 ? '16,185,129' : '239,68,68'},0.12);color:${trendColor};"><i class="fas fa-${trendPct >= 0 ? 'arrow-up' : 'arrow-down'}"></i></div>
-                    <div class="stat-info"><h3 style="color:${trendColor}">${trendDir} ${Math.abs(trendPct).toFixed(1)}%</h3><p>Week-over-Week Trend</p></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-icon" style="background:rgba(245,158,11,0.12);color:#f59e0b;"><i class="fas fa-exclamation-triangle"></i></div>
-                    <div class="stat-info"><h3>${stockOutRisk.length}</h3><p>Stock-Out Risks</p></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-icon" style="background:rgba(139,92,246,0.12);color:#8b5cf6;"><i class="fas fa-boxes-stacked"></i></div>
-                    <div class="stat-info"><h3>${overstocked.length}</h3><p>Overstocked Items</p></div>
-                </div>
-            </div>
+        // 5. Top Revenue Drivers, Slow Movers (<2/wk), & Expiring Soon (<=30d)
+        const topProducts = [...products]
+            .map(p => ({
+                name: p.name,
+                monthlyRev: (Number(p.sellingPrice) || 0) * dailyRate(p) * 30
+            }))
+            .sort((a, b) => b.monthlyRev - a.monthlyRev)
+            .slice(0, 5);
+        const projectedRevenue = topProducts.reduce((s, p) => s + p.monthlyRev, 0);
 
-            <div class="chart-grid" style="grid-template-columns:1fr 1fr 1fr;gap:16px;">
-                ${stockOutRisk.length > 0 ? `
-                <div class="card" style="border-left:4px solid #ef4444;">
-                    <div class="card__header"><h3 style="color:#ef4444;"><i class="fas fa-fire"></i> Stock-Out Risk (Reorder Now!)</h3></div>
-                    <div class="card__body">
-                        ${stockOutRisk.map(p => `
-                            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--color-border);">
-                                <strong>${p.name}</strong>
-                                <span style="color:#ef4444;font-weight:600;">${p.daysLeft} days left (${p.stock} units)</span>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>` : `
-                <div class="card" style="border-left:4px solid #10b981;">
-                    <div class="card__header"><h3 style="color:#10b981;"><i class="fas fa-check-circle"></i> Stock Health</h3></div>
-                    <div class="card__body"><p style="padding:16px 0;color:var(--color-text-secondary);">✅ All products have healthy stock levels!</p></div>
-                </div>`}
+        const slowMovers = products
+            .filter(p => dailyRate(p) < 0.5 && (Number(p.currentStock) || 0) > 10)
+            .sort((a, b) => (a.salesVelocity || 0) - (b.salesVelocity || 0))
+            .slice(0, 5);
 
-                ${overstocked.length > 0 ? `
-                <div class="card" style="border-left:4px solid #f59e0b;">
-                    <div class="card__header"><h3 style="color:#f59e0b;"><i class="fas fa-warehouse"></i> Overstock Warning</h3></div>
-                    <div class="card__body">
-                        ${overstocked.map(p => `
-                            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--color-border);">
-                                <strong>${p.name}</strong>
-                                <span style="color:#f59e0b;">${p.daysOfStock}d supply Ã‚· ₹${p.value.toLocaleString('en-IN')}</span>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>` : `
-                <div class="card" style="border-left:4px solid #10b981;">
-                    <div class="card__header"><h3 style="color:#10b981;"><i class="fas fa-balance-scale"></i> Inventory Balance</h3></div>
-                    <div class="card__body"><p style="padding:16px 0;color:var(--color-text-secondary);">✅ No overstock issues detected</p></div>
-                </div>`}
+        const nowMs = Date.now();
+        const nearExpiry = products
+            .filter(p => {
+                if (!p.expiryDate) return false;
+                const days = (new Date(p.expiryDate).getTime() - nowMs) / 86400000;
+                return days >= -1 && days <= 30;
+            })
+            .map(p => ({
+                name: p.name,
+                daysLeft: Math.max(0, Math.ceil((new Date(p.expiryDate).getTime() - nowMs) / 86400000))
+            }))
+            .sort((a, b) => a.daysLeft - b.daysLeft)
+            .slice(0, 5);
 
-                ${lowMarginProducts.length > 0 ? `
-                <div class="card" style="border-left:4px solid #8b5cf6;">
-                    <div class="card__header"><h3 style="color:#8b5cf6;"><i class="fas fa-tag"></i> Margin Optimization</h3></div>
-                    <div class="card__body">
-                        ${lowMarginProducts.map(p => `
-                            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--color-border);">
-                                <strong>${p.name}</strong>
-                                <span style="color:#8b5cf6;">${p.margin.toFixed(1)}% &rarr; suggest ₹${p.suggestedPrice}</span>
-                            </div>
-                        `).join('')}
+        const strategyCard = ({ icon, iconTone, title, badgeText, badgeTone, subtitle, rowsHtml }) => `
+            <div class="strategy-card">
+                <div class="ai-insight-top">
+                    <div class="ai-insight-title-group">
+                        <span class="ai-insight-icon ai-insight-icon--${iconTone}"><i class="fas ${icon}"></i></span>
+                        <div>
+                            <h4 class="ai-insight-title">${title}</h4>
+                            ${subtitle ? `<p class="chart-subtitle">${subtitle}</p>` : ''}
+                        </div>
                     </div>
-                </div>` : `
-                <div class="card" style="border-left:4px solid #10b981;">
-                    <div class="card__header"><h3 style="color:#10b981;"><i class="fas fa-thumbs-up"></i> Margins Healthy</h3></div>
-                    <div class="card__body"><p style="padding:16px 0;color:var(--color-text-secondary);">✅ All products have healthy margins (>15%)</p></div>
-                </div>`}
+                    <span class="chart-badge chart-badge--${badgeTone}">${badgeText}</span>
+                </div>
+                <div class="strategy-card__rows">${rowsHtml}</div>
             </div>
         `;
 
-        // Also populate the Business Strategy tab's real-data container
-        const realCards = document.getElementById('realStrategyCards');
-        if (realCards) {
-            const topProducts = [...products]
-                .sort((a, b) => (b.sellingPrice * (b.salesVelocity || 0)) - (a.sellingPrice * (a.salesVelocity || 0)))
-                .slice(0, 5);
-            const highMargin = products.filter(p => p.sellingPrice > 0 && ((p.sellingPrice - (p.costPrice || 0)) / p.sellingPrice * 100) > 30)
-                .sort((a, b) => b.sellingPrice - a.sellingPrice).slice(0, 5);
-            const slowMovers = products.filter(p => (p.salesVelocity || 0) < 2 && p.currentStock > 10)
-                .sort((a, b) => a.salesVelocity - b.salesVelocity).slice(0, 5);
-            const nearExpiry = products.filter(p => {
-                if (!p.expiryDate) return false;
-                const diff = (new Date(p.expiryDate) - new Date()) / (1000 * 60 * 60 * 24);
-                return diff > 0 && diff <= 30;
-            }).sort((a, b) => new Date(a.expiryDate) - new Date(b.expiryDate)).slice(0, 5);
-
-            const projectedRevenue = topProducts.reduce((s, p) => s + (p.sellingPrice * (p.salesVelocity || 0) * 30), 0);
-            const avgMarginAll = products.length > 0 ? products.reduce((s, p) => {
-                return s + (p.sellingPrice > 0 ? ((p.sellingPrice - (p.costPrice || 0)) / p.sellingPrice * 100) : 0);
-            }, 0) / products.length : 0;
-
-            const strategies = [
-                trendPct > 10 ? `📈 Revenue up ${trendPct.toFixed(0)}% WoW — stock up fast-movers before demand peaks.` : null,
-                trendPct < -10 ? `📉 Revenue down ${Math.abs(trendPct).toFixed(0)}% — run promotions on slow-movers and review pricing.` : null,
-                stockOutRisk.length > 0 ? `🚨 Place reorders for ${stockOutRisk.map(p => p.name).join(', ')} immediately — stockout imminent.` : null,
-                overstocked.length > 0 ? `📦 Reduce orders for ${overstocked.map(p => p.name).join(', ')} — ${overstocked[0]?.daysOfStock}+ days of supply tied up.` : null,
-                highMargin.length > 0 ? `💰 Prioritise availability of high-margin items: ${highMargin.map(p => p.name).join(', ')} to maximise profit.` : null,
-                lowMarginProducts.length > 0 ? `💡 Renegotiate supplier rates for ${lowMarginProducts.map(p => p.name).join(', ')} — margins below 15%.` : null,
-                nearExpiry.length > 0 ? `⏰ ${nearExpiry.length} items expiring within 30 days — discount or bundle: ${nearExpiry.map(p => p.name).join(', ')}.` : null,
-                avgMarginAll > 30 ? `✅ Strong average margin of ${avgMarginAll.toFixed(1)}% — maintain current pricing strategy.` : null,
-            ].filter(Boolean);
-
-            if (strategies.length === 0) strategies.push('✅ Inventory looks healthy. Keep monitoring sales velocity and reorder points.');
-
-            realCards.innerHTML = `
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:20px;">
-
-              <div class="card" style="border-left:4px solid #0066FF;">
-                <div class="card__header"><h3><i class="fas fa-rocket" style="color:#0066FF;"></i> Top Revenue Drivers</h3></div>
-                <div class="card__body">
-                  <p style="font-size:0.78rem;color:var(--color-text-secondary);margin-bottom:10px;">Projected monthly revenue: <strong>₹${projectedRevenue.toLocaleString('en-IN', { minimumFractionDigits: 0 })}</strong></p>
-                  ${topProducts.map((p, i) => `<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--color-border);"><span><strong>#${i + 1}</strong> ${p.name}</span><span style="color:#0066FF;font-weight:600;">₹${((p.sellingPrice || 0) * (p.salesVelocity || 0) * 30).toLocaleString('en-IN', { minimumFractionDigits: 0 })}/mo</span></div>`).join('')}
+        container.innerHTML = `
+            <div class="tab-summary-banner" style="margin-bottom:18px;">
+                <div class="summary-kpi-pill">
+                    <span class="kpi-label">Total Revenue (${spanDays}d)</span>
+                    <span class="kpi-value">${this._formatINR(totalRevenue)}</span>
+                    <span class="kpi-note">Daily avg: ${this._formatINR(spanDays > 0 ? totalRevenue / spanDays : 0)}</span>
                 </div>
-              </div>
-
-              <div class="card" style="border-left:4px solid #10b981;">
-                <div class="card__header"><h3><i class="fas fa-percentage" style="color:#10b981;"></i> High-Margin Stars</h3></div>
-                <div class="card__body">
-                  ${highMargin.length > 0 ? highMargin.map(p => {
-                const m = p.sellingPrice > 0 ? ((p.sellingPrice - (p.costPrice || 0)) / p.sellingPrice * 100) : 0;
-                return `<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--color-border);"><span>${p.name}</span><span style="color:#10b981;font-weight:600;">${m.toFixed(0)}% margin</span></div>`;
-            }).join('') : '<p style="color:var(--color-text-secondary);padding:12px 0;">Add cost prices to products to see margin analysis.</p>'}
+                <div class="summary-kpi-pill">
+                    <span class="kpi-label">Week-over-Week Trend</span>
+                    <span class="kpi-value" style="color:${trendColor};">${trendPct >= 0 ? '+' : ''}${trendPct.toFixed(1)}%</span>
+                    <span class="kpi-note">${trendPct >= 0 ? 'Pace improving vs prior 7d' : 'Pace softer than prior 7d'}</span>
                 </div>
-              </div>
-
-              <div class="card" style="border-left:4px solid #f59e0b;">
-                <div class="card__header"><h3><i class="fas fa-snooze" style="color:#f59e0b;"></i> Slow-Mover Action Plan</h3></div>
-                <div class="card__body">
-                  ${slowMovers.length > 0 ? slowMovers.map(p => `<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--color-border);"><span>${p.name}</span><span style="color:#f59e0b;font-weight:600;">${p.salesVelocity || 0} u/day · ${p.currentStock} in stock</span></div>`).join('') : '<p style="color:var(--color-text-secondary);padding:12px 0;">✅ No slow-movers detected.</p>'}
-                  ${nearExpiry.length > 0 ? `<p style="margin-top:10px;font-size:0.78rem;color:#ef4444;">⏰ Expiring soon: ${nearExpiry.map(p => p.name).join(', ')}</p>` : ''}
+                <div class="summary-kpi-pill">
+                    <span class="kpi-label">Urgent Reorder (&le;7d)</span>
+                    <span class="kpi-value" style="color:${stockOutRisk.length > 0 ? '#ef4444' : '#10b981'};">${stockOutRisk.length} items</span>
+                    <span class="kpi-note">${overstocked.length} overstocked (&gt;60d supply)</span>
                 </div>
-              </div>
-
+                <div class="summary-kpi-pill">
+                    <span class="kpi-label">Expiring Soon (&le;30d)</span>
+                    <span class="kpi-value" style="color:${nearExpiry.length > 0 ? '#f59e0b' : '#10b981'};">${nearExpiry.length} items</span>
+                    <span class="kpi-note">Top 5 monthly est: ${this._formatINR(projectedRevenue)}</span>
+                </div>
             </div>
 
-            <div class="card" style="margin-top:4px;">
-              <div class="card__header"><h3><i class="fas fa-lightbulb" style="color:#f59e0b;"></i> AI Sales Boost Recommendations</h3></div>
-              <div class="card__body">
-                <ul style="list-style:none;padding:0;margin:0;">
-                  ${strategies.map(s => `<li style="padding:10px 0;border-bottom:1px solid var(--color-border);font-size:0.88rem;">${s}</li>`).join('')}
+            <div class="strategy-cards-grid">
+                ${strategyCard({
+                    icon: 'fa-fire',
+                    iconTone: stockOutRisk.length > 0 ? 'red' : 'green',
+                    title: 'Stock-Out Risk',
+                    badgeText: stockOutRisk.length > 0 ? `${stockOutRisk.length} Urgent` : 'Healthy',
+                    badgeTone: stockOutRisk.length > 0 ? 'danger' : 'ok',
+                    subtitle: 'Items with ≤7 days stock at current daily pace.',
+                    rowsHtml: stockOutRisk.length > 0
+                        ? stockOutRisk.map(p => `
+                            <div class="strategy-row">
+                                <span class="strategy-row__name">${esc(p.name)}</span>
+                                <span class="strategy-row__val" style="color:#ef4444;">${p.stock === 0 ? 'Out of stock' : `${fmtDays(p.daysLeft)} · ${p.stock}u`}</span>
+                            </div>`).join('')
+                        : `<p class="strategy-empty">All tracked products have more than 7 days of stock remaining.</p>`
+                })}
+
+                ${strategyCard({
+                    icon: 'fa-warehouse',
+                    iconTone: overstocked.length > 0 ? 'amber' : 'green',
+                    title: 'Overstock Watch',
+                    badgeText: overstocked.length > 0 ? `${overstocked.length} High Supply` : 'Balanced',
+                    badgeTone: overstocked.length > 0 ? 'warn' : 'ok',
+                    subtitle: 'Items holding >60 days of supply tying up cash.',
+                    rowsHtml: overstocked.length > 0
+                        ? overstocked.map(p => `
+                            <div class="strategy-row">
+                                <span class="strategy-row__name">${esc(p.name)}</span>
+                                <span class="strategy-row__val" style="color:#d97706;">${p.daysOfStock}d supply · ${this._formatINR(p.value)}</span>
+                            </div>`).join('')
+                        : `<p class="strategy-empty">No overstocked items detected — capital is rotating well.</p>`
+                })}
+
+                ${strategyCard({
+                    icon: 'fa-rocket',
+                    iconTone: 'blue',
+                    title: 'Top Revenue Drivers',
+                    badgeText: `${this._formatINR(projectedRevenue)}/mo`,
+                    badgeTone: 'ok',
+                    subtitle: 'Estimated monthly revenue from top-selling items.',
+                    rowsHtml: topProducts.length > 0
+                        ? topProducts.map((p, i) => `
+                            <div class="strategy-row">
+                                <span class="strategy-row__name"><strong>#${i + 1}</strong> ${esc(p.name)}</span>
+                                <span class="strategy-row__val" style="color:#3b82f6;">${this._formatINR(p.monthlyRev)}/mo</span>
+                            </div>`).join('')
+                        : `<p class="strategy-empty">No sales velocity recorded yet.</p>`
+                })}
+
+                ${strategyCard({
+                    icon: 'fa-tags',
+                    iconTone: !hasCostData ? 'purple' : (lowMarginProducts.length > 0 ? 'amber' : 'green'),
+                    title: 'Margin & Pricing Watch',
+                    badgeText: !hasCostData ? 'No Cost Data' : (lowMarginProducts.length > 0 ? `${lowMarginProducts.length} Low` : 'Healthy'),
+                    badgeTone: !hasCostData ? 'warn' : (lowMarginProducts.length > 0 ? 'warn' : 'ok'),
+                    subtitle: 'Products below 15% gross margin needing price review.',
+                    rowsHtml: !hasCostData
+                        ? `<p class="strategy-empty">Add <strong>cost prices</strong> to products in Real-time Stock to unlock margin checks.</p>`
+                        : (lowMarginProducts.length > 0
+                            ? lowMarginProducts.map(p => `
+                                <div class="strategy-row">
+                                    <span class="strategy-row__name">${esc(p.name)}</span>
+                                    <span class="strategy-row__val" style="color:#d97706;">${p.margin.toFixed(1)}% &rarr; ${this._formatINR(p.suggestedPrice)}</span>
+                                </div>`).join('')
+                            : `<p class="strategy-empty">All ${pricedProducts.length} cost-tracked products earn at least 15% margin.</p>`)
+                })}
+
+                ${strategyCard({
+                    icon: 'fa-percent',
+                    iconTone: !hasCostData ? 'purple' : 'green',
+                    title: 'High-Margin Stars',
+                    badgeText: !hasCostData ? 'No Cost Data' : `${highMargin.length} Stars`,
+                    badgeTone: !hasCostData ? 'warn' : 'ok',
+                    subtitle: 'Top profit earners (>25% margin) to keep always in stock.',
+                    rowsHtml: !hasCostData
+                        ? `<p class="strategy-empty">Once cost prices are entered, your highest-margin items appear here.</p>`
+                        : (highMargin.length > 0
+                            ? highMargin.map(p => `
+                                <div class="strategy-row">
+                                    <span class="strategy-row__name">${esc(p.name)}</span>
+                                    <span class="strategy-row__val" style="color:#10b981;">${p.margin.toFixed(0)}% margin</span>
+                                </div>`).join('')
+                            : `<p class="strategy-empty">No products currently exceed 25% margin.</p>`)
+                })}
+
+                ${strategyCard({
+                    icon: 'fa-hourglass-half',
+                    iconTone: nearExpiry.length > 0 || slowMovers.length > 0 ? 'amber' : 'green',
+                    title: 'Slow-Movers &amp; Expiry',
+                    badgeText: nearExpiry.length > 0 ? `${nearExpiry.length} Expiring` : (slowMovers.length > 0 ? `${slowMovers.length} Slow` : 'Clean'),
+                    badgeTone: nearExpiry.length > 0 ? 'danger' : (slowMovers.length > 0 ? 'warn' : 'ok'),
+                    subtitle: 'Items needing bundle deals or clearance soon.',
+                    rowsHtml: (nearExpiry.length > 0 || slowMovers.length > 0)
+                        ? [
+                            ...nearExpiry.map(p => `
+                                <div class="strategy-row">
+                                    <span class="strategy-row__name">${esc(p.name)}</span>
+                                    <span class="strategy-row__val" style="color:#ef4444;">Expires in ${p.daysLeft}d</span>
+                                </div>`),
+                            ...slowMovers.slice(0, Math.max(0, 5 - nearExpiry.length)).map(p => `
+                                <div class="strategy-row">
+                                    <span class="strategy-row__name">${esc(p.name)}</span>
+                                    <span class="strategy-row__val" style="color:#d97706;">${dailyRate(p).toFixed(1)}/d · ${p.currentStock}u</span>
+                                </div>`)
+                        ].join('')
+                        : `<p class="strategy-empty">No slow-movers or products expiring in the next 30 days.</p>`
+                })}
+            </div>
+        `;
+
+        // Populate priority recommendation checklist cleanly below the 6 strategy cards
+        const realCards = document.getElementById('realStrategyCards');
+        if (realCards) {
+            const avgMarginAll = pricedProducts.length > 0
+                ? pricedProducts.reduce((s, p) => s + ((p.sellingPrice - p.costPrice) / p.sellingPrice * 100), 0) / pricedProducts.length
+                : 0;
+
+            const strategies = [
+                trendPct >= 10 ? { color: '#10b981', text: `<strong>Demand Rising (+${trendPct.toFixed(1)}% WoW):</strong> Increase safety stock on top-5 revenue drivers ahead of weekend peaks.` } : null,
+                trendPct <= -10 ? { color: '#f59e0b', text: `<strong>Revenue Soft (${trendPct.toFixed(1)}% WoW):</strong> Launch bundle offers or highlight slower movers near checkout.` } : null,
+                stockOutRisk.length > 0 ? { color: '#ef4444', text: `<strong>Place Reorders Now:</strong> ${esc(stockOutRisk.slice(0, 3).map(p => `${p.name} (${fmtDays(p.daysLeft)})`).join(', '))} will run low soon.` } : null,
+                overstocked.length > 0 ? { color: '#d97706', text: `<strong>Pause Over-Ordering:</strong> Pause POs for ${esc(overstocked.slice(0, 3).map(p => `${p.name} (${p.daysOfStock}d)`).join(', '))} to free cash.` } : null,
+                nearExpiry.length > 0 ? { color: '#ef4444', text: `<strong>Clear Expiring Stock:</strong> Discount or bundle ${esc(nearExpiry.map(p => `${p.name} (${p.daysLeft}d)`).join(', '))} before expiry.` } : null,
+                highMargin.length > 0 ? { color: '#10b981', text: `<strong>Protect Margin Leaders:</strong> Keep 100% shelf availability on ${esc(highMargin.slice(0, 3).map(p => p.name).join(', '))}.` } : null,
+                lowMarginProducts.length > 0 ? { color: '#8b5cf6', text: `<strong>Reprice Low-Margin Items:</strong> Review supplier rates or pricing on ${esc(lowMarginProducts.slice(0, 3).map(p => p.name).join(', '))} (&lt;15% margin).` } : null,
+                hasCostData && avgMarginAll >= 25 ? { color: '#10b981', text: `<strong>Healthy Margin Base:</strong> Tracked products average <strong>${avgMarginAll.toFixed(1)}%</strong> gross margin.` } : null
+            ].filter(Boolean);
+
+            if (strategies.length === 0) {
+                strategies.push({ color: '#10b981', text: '<strong>Inventory Balanced:</strong> Stock, expiry, and revenue trends look healthy right now.' });
+            }
+
+            realCards.innerHTML = `
+            <div class="ai-insight-card ai-insight-card--full">
+                <div class="ai-insight-top">
+                    <div class="ai-insight-title-group">
+                        <span class="ai-insight-icon ai-insight-icon--amber"><i class="fas fa-lightbulb"></i></span>
+                        <div>
+                            <h4 class="ai-insight-title">Priority Store Action Plan</h4>
+                            <p class="chart-subtitle">Highest-impact moves computed from your live stock, expiry, velocity, and sales data.</p>
+                        </div>
+                    </div>
+                    <span class="chart-badge chart-badge--ok">${strategies.length} Action${strategies.length > 1 ? 's' : ''}</span>
+                </div>
+                <ul class="ai-insight-list">
+                    ${strategies.map(s => `<li><i class="fas fa-circle-check" style="color:${s.color};"></i><span>${s.text}</span></li>`).join('')}
                 </ul>
-              </div>
             </div>`;
         }
     }
@@ -4676,10 +5406,17 @@ Use the actual product names. Be specific and concise for a small retail owner.`
                 document.querySelectorAll('.sp-tab-content').forEach(t => { t.style.display = 'none'; t.classList.remove('active'); });
                 const target = document.getElementById('sp-' + tabName);
                 if (target) { target.style.display = 'block'; target.classList.add('active'); }
-                // Render tab-specific content
+                // Render tab-specific content & resize active Chart.js canvases cleanly
                 if (tabName === 'revenue') this.renderRevenueTab();
                 if (tabName === 'profitbreakdown') this.renderProfitTab();
                 if (tabName === 'soldproducts') this.loadSoldProducts();
+                requestAnimationFrame(() => {
+                    Object.values(this.charts || {}).forEach(chart => {
+                        if (chart && typeof chart.resize === 'function') {
+                            try { chart.resize(); } catch (_) { }
+                        }
+                    });
+                });
             });
         }
         // Default render
@@ -4694,8 +5431,8 @@ Use the actual product names. Be specific and concise for a small retail owner.`
         const totalTxns = this.salesData.reduce((s, d) => s + (d.transactions || 0), 0);
 
         const el = (id) => document.getElementById(id);
-        if (el('spTotalRevenue')) el('spTotalRevenue').textContent = '₹' + totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 });
-        if (el('spAvgDaily')) el('spAvgDaily').textContent = '₹' + avgDaily.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+        if (el('spTotalRevenue')) el('spTotalRevenue').textContent = this._formatINR(totalRevenue);
+        if (el('spAvgDaily')) el('spAvgDaily').textContent = this._formatINR(avgDaily);
         if (el('spBestDay') && bestDay) el('spBestDay').textContent = new Date(bestDay.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
         if (el('spTotalTxns')) el('spTotalTxns').textContent = totalTxns;
 

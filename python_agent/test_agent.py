@@ -469,11 +469,11 @@ class TestPythonVoiceAgent(unittest.TestCase):
         self.assertEqual(d_model["uiActions"][0]["period"], 90)
         self.assertEqual(d_model["uiActions"][0]["aggregation"], "daily")
 
-        # 3) Change model + generate AI business plan
+        # 3) Change model to LightGBM + generate AI business plan
         r_plan = self.client.post(
             "/chat",
             json={
-                "message": "switch to exponential smoothing and generate business plan",
+                "message": "switch to lightgbm and generate business plan",
                 "storeDbName": "store_ak_s_mart_r2k0",
                 "storeName": "Ak's Mart",
                 "userRole": "manager",
@@ -484,9 +484,24 @@ class TestPythonVoiceAgent(unittest.TestCase):
         self.assertEqual(r_plan.status_code, 200)
         d_plan = r_plan.json()
         self.assertEqual(d_plan["toolsUsed"], ["ui_run_forecast"])
-        self.assertEqual(d_plan["uiActions"][0]["model"], "exponential")
+        self.assertEqual(d_plan["uiActions"][0]["model"], "lightgbm")
         self.assertEqual(d_plan["uiActions"][0]["subTab"], "strategy")
         self.assertTrue(d_plan["uiActions"][0]["generateBusinessPlan"])
+
+        # 3b) Legacy "exponential smoothing" phrase remaps cleanly to promoted SARIMA v2
+        r_exp = self.client.post(
+            "/chat",
+            json={
+                "message": "switch to exponential smoothing",
+                "storeDbName": "store_ak_s_mart_r2k0",
+                "storeName": "Ak's Mart",
+                "userRole": "manager",
+                "geminiApiKey": "",
+            },
+            headers=self.secret_headers,
+        )
+        self.assertEqual(r_exp.status_code, 200)
+        self.assertEqual(r_exp.json()["uiActions"][0]["model"], "sarima")
 
         # 4) Staff denied Prediction Window sub-tabs & business plan
         r_denied = self.client.post(
@@ -505,7 +520,55 @@ class TestPythonVoiceAgent(unittest.TestCase):
         self.assertEqual(r_denied.json()["uiActions"], [])
 
         # 5) Pure questions are not hijacked as UI commands
-        self.assertIsNone(pyapp._match_direct_prediction_command("what is exponential smoothing", "prediction"))
+        self.assertIsNone(pyapp._match_direct_prediction_command("what is lightgbm", "prediction"))
+
+    def test_lightgbm_forecast_endpoint_cold_start_and_trained(self):
+        # 1) Cold-start fallback when fewer than 21 days of history exist
+        sparse_series = [
+            {"date": f"2026-11-{d + 1:02d}", "totalSales": 1000.0 + d * 25.0}
+            for d in range(10)
+        ]
+        r_cold = self.client.post(
+            "/forecast/lightgbm",
+            json={"storeDbName": "store_ak_s_mart_r2k0", "periods": 7, "dailySeries": sparse_series},
+            headers=self.secret_headers,
+        )
+        self.assertEqual(r_cold.status_code, 200)
+        d_cold = r_cold.json()
+        self.assertEqual(d_cold["modelUsed"], "lightgbm_cold_start_fallback")
+        self.assertEqual(len(d_cold["point"]), 7)
+        self.assertEqual(len(d_cold["low"]), 7)
+        self.assertEqual(len(d_cold["high"]), 7)
+        for lo, pt, hi in zip(d_cold["low"], d_cold["point"], d_cold["high"]):
+            self.assertLessEqual(lo, pt)
+            self.assertLessEqual(pt, hi)
+
+        # 2) Trained LightGBM forecaster with 90 days of seasonal daily history
+        from datetime import date, timedelta
+
+        start = date(2026, 9, 1)
+        trained_series = []
+        for i in range(90):
+            cur = start + timedelta(days=i)
+            weekend = 1.25 if cur.weekday() >= 5 else 1.0
+            rev = round((2500.0 + i * 12.0) * weekend + ((i % 5) - 2) * 40.0, 2)
+            trained_series.append({"date": cur.isoformat(), "totalSales": rev})
+        r_lgbm = self.client.post(
+            "/forecast/lightgbm",
+            json={"storeDbName": "store_ak_s_mart_r2k0", "periods": 14, "dailySeries": trained_series},
+            headers=self.secret_headers,
+        )
+        self.assertEqual(r_lgbm.status_code, 200)
+        d_lgbm = r_lgbm.json()
+        self.assertEqual(d_lgbm["modelUsed"], "lightgbm")
+        self.assertEqual(d_lgbm["trainingSamples"], 76)
+        self.assertEqual(len(d_lgbm["point"]), 14)
+        self.assertEqual(len(d_lgbm["dates"]), 14)
+        self.assertTrue(len(d_lgbm.get("topFeatures", [])) > 0)
+        for lo, pt, hi in zip(d_lgbm["low"], d_lgbm["point"], d_lgbm["high"]):
+            self.assertGreaterEqual(lo, 0)
+            self.assertLessEqual(lo, pt)
+            self.assertLessEqual(pt, hi)
 
     def test_tts_cache_hit_and_gemini_session_pool(self):
         self.assertTrue(hasattr(pyapp, "_gemini_session"))

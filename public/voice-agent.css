@@ -30,21 +30,23 @@ body.invexa-agent-enabled .invexa-root {
     color: var(--color-text, #f0ece4);
     border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
     border-radius: 999px;
-    padding: 7px 14px;
+    padding: 8px 15px;
     font-size: 0.78rem;
     font-weight: 600;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(56, 189, 248, 0.1);
     display: flex;
     align-items: center;
     gap: 8px;
     cursor: pointer;
-    backdrop-filter: blur(12px);
-    transition: transform 0.2s ease, border-color 0.2s ease;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease;
 }
 
 .invexa-status-pill:hover {
-    transform: translateY(-1px);
-    border-color: rgba(56, 189, 248, 0.5);
+    transform: translateY(-2px) scale(1.02);
+    border-color: rgba(56, 189, 248, 0.55);
+    box-shadow: 0 12px 32px rgba(0, 102, 255, 0.2);
 }
 
 .invexa-status-dot {
@@ -98,11 +100,15 @@ body.invexa-agent-enabled .invexa-root {
     font-size: 1.35rem;
     position: relative;
     box-shadow: 0 10px 30px rgba(0, 102, 255, 0.4), inset 0 0 14px rgba(255, 255, 255, 0.25);
-    transition: transform 0.2s ease, box-shadow 0.25s ease;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease, background 0.3s ease, border-color 0.3s ease;
 }
 
 .invexa-orb:hover {
-    transform: scale(1.06);
+    transform: scale(1.08) translateY(-2px);
+}
+
+.invexa-orb:active {
+    transform: scale(0.95);
 }
 
 .invexa-orb::after {
@@ -153,27 +159,52 @@ body.invexa-agent-enabled .invexa-root {
     100% { transform: scale(1.38); opacity: 0; }
 }
 
-/* ─── Expandable InveXa HUD Panel ─── */
+/* ─── Expandable InveXa HUD Panel (Spring Popover Transition) ─── */
 .invexa-panel {
-    width: min(410px, calc(100vw - 32px));
+    position: absolute;
+    bottom: 74px;
+    right: 0;
+    width: min(416px, calc(100vw - 32px));
+    max-height: min(610px, calc(100vh - 110px));
     background: var(--color-surface, #12121a);
     color: var(--color-text, #f0ece4);
-    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
-    border-radius: 18px;
-    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(56, 189, 248, 0.14);
+    border: 1px solid var(--color-card-border, rgba(255, 255, 255, 0.12));
+    border-radius: 22px;
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(56, 189, 248, 0.16);
     overflow: hidden;
-    display: none;
+    display: flex;
     flex-direction: column;
-    backdrop-filter: blur(18px);
-    animation: invexaSlideUp 0.22s ease-out;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    transform-origin: bottom right;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(18px) scale(0.92);
+    transition:
+        opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 0.34s;
 }
 
 .invexa-panel.open {
-    display: flex;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+    transition:
+        opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 0s;
 }
 
 @keyframes invexaSlideUp {
-    from { opacity: 0; transform: translateY(12px) scale(0.98); }
+    from { opacity: 0; transform: translateY(16px) scale(0.94); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes invexaMsgIn {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
     to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
@@ -236,16 +267,23 @@ body.invexa-agent-enabled .invexa-root {
 }
 
 .invexa-key-drawer {
-    display: none;
-    padding: 10px 14px;
+    display: flex;
+    max-height: 0;
+    padding: 0 14px;
+    opacity: 0;
+    overflow: hidden;
     gap: 8px;
     align-items: center;
-    border-bottom: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+    border-bottom: 0 solid transparent;
     background: rgba(0, 102, 255, 0.06);
+    transition: max-height 0.26s cubic-bezier(0.22, 1, 0.36, 1), padding 0.26s ease, opacity 0.22s ease;
 }
 
 .invexa-key-drawer.open {
-    display: flex;
+    max-height: 64px;
+    padding: 10px 14px;
+    opacity: 1;
+    border-bottom: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
 }
 
 .invexa-key-drawer input {
@@ -295,10 +333,22 @@ body.invexa-agent-enabled .invexa-root {
     transition: height 0.15s ease;
 }
 
+.invexa-root[data-state="LISTENING"] .invexa-bars span,
+.invexa-root[data-state="SPEECH_DETECTED"] .invexa-bars span,
+.invexa-root[data-state="AWAITING_CONFIRMATION"] .invexa-bars span,
+.invexa-root[data-state="SPEAKING"] .invexa-bars span,
 .invexa-root[data-state="listening"] .invexa-bars span,
-.invexa-root[data-state="confirming"] .invexa-bars span,
 .invexa-root[data-state="speaking"] .invexa-bars span {
-    animation: invexaEqualize 0.8s infinite ease-in-out;
+    animation: invexaEqualize 0.72s infinite ease-in-out;
+}
+
+.invexa-root[data-state="SPEAKING"] .invexa-bars span {
+    background: #8b5cf6;
+}
+
+.invexa-root[data-state="LISTENING"] .invexa-bars span,
+.invexa-root[data-state="SPEECH_DETECTED"] .invexa-bars span {
+    background: #10b981;
 }
 
 .invexa-bars span:nth-child(2) { animation-delay: 0.12s; }
@@ -344,35 +394,60 @@ body.invexa-agent-enabled .invexa-root {
     color: #38bdf8;
 }
 
-/* ─── Conversation Log ─── */
+/* ─── Conversation Log (Modern thin scroll + animated bubbles) ─── */
 .invexa-feed {
-    max-height: 240px;
+    max-height: 255px;
     overflow-y: auto;
-    padding: 12px 16px;
+    padding: 14px 16px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.invexa-feed::-webkit-scrollbar {
+    width: 5px;
+}
+
+.invexa-feed::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.invexa-feed::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.45);
+    border-radius: 999px;
+}
+
+.invexa-feed::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.75);
 }
 
 .invexa-msg {
-    padding: 9px 12px;
-    border-radius: 12px;
-    font-size: 0.82rem;
-    line-height: 1.48;
-    max-width: 92%;
+    padding: 10px 13px;
+    border-radius: 14px;
+    font-size: 0.83rem;
+    line-height: 1.5;
+    max-width: 88%;
     word-break: break-word;
+    animation: invexaMsgIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .invexa-msg.user {
     align-self: flex-end;
-    background: rgba(0, 102, 255, 0.16);
-    border: 1px solid rgba(0, 102, 255, 0.28);
+    background: linear-gradient(135deg, #2563eb, #3b82f6);
+    color: #ffffff;
+    border: none;
+    border-bottom-right-radius: 4px;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.24);
 }
 
 .invexa-msg.assistant {
     align-self: flex-start;
-    background: var(--color-secondary, rgba(255, 255, 255, 0.05));
-    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+    background: var(--color-bg-1, rgba(148, 163, 184, 0.1));
+    border: 1px solid var(--color-card-border, rgba(148, 163, 184, 0.2));
+    border-bottom-left-radius: 4px;
 }
 
 .invexa-msg.live-interim {
@@ -396,19 +471,22 @@ body.invexa-agent-enabled .invexa-root {
 }
 
 .invexa-chip {
-    font-size: 0.72rem;
-    padding: 4px 10px;
+    font-size: 0.73rem;
+    padding: 5px 11px;
     border-radius: 999px;
-    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
-    background: var(--color-secondary, rgba(255, 255, 255, 0.04));
-    color: var(--color-text-secondary, #94a3b8);
+    border: 1px solid var(--color-card-border, rgba(148, 163, 184, 0.24));
+    background: var(--color-bg-1, rgba(255, 255, 255, 0.04));
+    color: var(--color-text-secondary, #64748b);
     cursor: pointer;
-    transition: all 0.2s;
+    font-weight: 500;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
 }
 
 .invexa-chip:hover {
-    border-color: #38bdf8;
-    color: var(--color-text, #f0ece4);
+    transform: translateY(-1px);
+    border-color: #3b82f6;
+    background: rgba(59, 130, 246, 0.1);
+    color: var(--color-text, #0f172a);
 }
 
 .invexa-input-row {
@@ -433,32 +511,47 @@ body.invexa-agent-enabled .invexa-root {
     border-color: #38bdf8;
 }
 
-/* ─── On-Screen Confirmation Pop-up (Voice + Manual Click) ─── */
+/* ─── On-Screen Confirmation Pop-up (Smooth Blur + Spring Modal) ─── */
 .invexa-confirm-overlay {
     position: fixed;
     inset: 0;
     z-index: 9800;
-    background: rgba(5, 8, 18, 0.58);
-    backdrop-filter: blur(4px);
-    display: none;
+    background: rgba(5, 8, 18, 0.56);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
     align-items: center;
     justify-content: center;
     padding: 16px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.24s ease, visibility 0s linear 0.24s;
 }
 
 .invexa-confirm-overlay.open {
-    display: flex;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.24s ease, visibility 0s linear 0s;
 }
 
 .invexa-confirm-card {
     width: min(460px, 95vw);
     background: var(--color-surface, #12121a);
     color: var(--color-text, #f0ece4);
-    border: 1.5px solid rgba(56, 189, 248, 0.45);
-    border-radius: 18px;
-    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.55), 0 0 40px rgba(0, 102, 255, 0.2);
+    border: 1.5px solid rgba(56, 189, 248, 0.48);
+    border-radius: 22px;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.48), 0 0 40px rgba(0, 102, 255, 0.22);
     overflow: hidden;
-    animation: invexaSlideUp 0.2s ease-out;
+    transform: translateY(16px) scale(0.93);
+    opacity: 0;
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+}
+
+.invexa-confirm-overlay.open .invexa-confirm-card {
+    transform: translateY(0) scale(1);
+    opacity: 1;
 }
 
 .invexa-confirm-head {
@@ -559,6 +652,42 @@ body.invexa-agent-enabled .invexa-root {
     display: flex;
 }
 
+.invexa-confirm-qty-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(0, 102, 255, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.invexa-confirm-qty-box label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--color-text, #f0ece4);
+}
+
+.invexa-confirm-qty-box input {
+    width: 110px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    background: var(--color-surface, #12121a);
+    color: var(--color-text, #f0ece4);
+    font-size: 0.92rem;
+    font-weight: 700;
+    text-align: center;
+    outline: none;
+}
+
+.invexa-confirm-qty-box input:focus {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+}
+
 .invexa-manual-phrase-box label {
     font-size: 0.78rem;
     color: #fca5a5;
@@ -652,24 +781,29 @@ body.invexa-agent-enabled .invexa-root {
     position: fixed;
     top: 18px;
     left: 50%;
-    transform: translateX(-50%);
+    transform: translateX(-50%) translateY(-16px) scale(0.95);
     z-index: 9700;
     background: rgba(15, 23, 42, 0.92);
     color: #f8fafc;
     border: 1px solid rgba(56, 189, 248, 0.5);
     border-radius: 999px;
-    padding: 8px 18px;
+    padding: 9px 20px;
     font-size: 0.82rem;
     font-weight: 600;
-    display: none;
+    display: flex;
     align-items: center;
     gap: 10px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-    backdrop-filter: blur(10px);
+    backdrop-filter: blur(12px);
     pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.24s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.3s;
 }
 
 .invexa-action-banner.open {
-    display: flex;
-    animation: invexaSlideUp 0.2s ease-out;
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0) scale(1);
+    transition: opacity 0.24s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
