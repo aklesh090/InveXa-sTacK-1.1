@@ -19,7 +19,7 @@ router.get('/', roleCheck('manager', 'admin', 'owner'), async (req, res) => {
             if (endDate) query.saleDate.$lte = new Date(endDate);
         }
 
-        const sales = await Sale.find(query).sort({ saleDate: -1 });
+        const sales = await Sale.find(query).sort({ saleDate: -1 }).lean();
         res.json(sales);
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -34,7 +34,10 @@ router.get('/summary', roleCheck('staff', 'manager', 'admin', 'owner'), async (r
         const since = new Date();
         since.setDate(since.getDate() - parseInt(days));
 
-        const sales = await Sale.find({ saleDate: { $gte: since } }).sort({ saleDate: 1 });
+        const sales = await Sale.find({ saleDate: { $gte: since } })
+            .select('saleDate totalAmount items.productName')
+            .sort({ saleDate: 1 })
+            .lean();
 
         const summaryMap = {};
         sales.forEach(sale => {

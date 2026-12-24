@@ -7,20 +7,21 @@ router.get('/stats', async (req, res) => {
         const Product = req.models.Product;
         const Sale = req.models.Sale;
 
-        const products = await Product.find();
+        const now = new Date();
+        const in30Days = new Date(now);
+        in30Days.setDate(in30Days.getDate() + 30);
+        const since7Days = new Date(now);
+        since7Days.setDate(since7Days.getDate() - 7);
+
+        const [products, recentSales] = await Promise.all([
+            Product.find().select('currentStock minimumStock costPrice expiryDate category').lean(),
+            Sale.find({ saleDate: { $gte: since7Days } }).select('saleDate totalAmount').sort({ saleDate: 1 }).lean()
+        ]);
 
         const totalProducts = products.length;
         const totalValue = products.reduce((sum, p) => sum + (p.currentStock * p.costPrice), 0);
         const lowStockCount = products.filter(p => p.currentStock <= p.minimumStock).length;
-
-        const now = new Date();
-        const in30Days = new Date();
-        in30Days.setDate(in30Days.getDate() + 30);
-        const expiringCount = products.filter(p => new Date(p.expiryDate) <= in30Days).length;
-
-        const since7Days = new Date();
-        since7Days.setDate(since7Days.getDate() - 7);
-        const recentSales = await Sale.find({ saleDate: { $gte: since7Days } }).sort({ saleDate: 1 });
+        const expiringCount = products.filter(p => p.expiryDate && new Date(p.expiryDate) <= in30Days).length;
 
         const salesByDate = {};
         for (let i = 6; i >= 0; i--) {

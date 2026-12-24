@@ -1612,6 +1612,47 @@ select.form-control {
   margin-bottom: var(--space-12);
 }
 
+.alert-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.alert-card-header h4 {
+  margin: 0;
+}
+
+.reorder-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.card-index-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(59, 130, 246, 0.14);
+  color: var(--color-primary, #3b82f6);
+  border: 1px solid rgba(59, 130, 246, 0.32);
+  white-space: nowrap;
+}
+
+.card-index-badge--alert {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-error, #ef4444);
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
 /* Expiry Container */
 .expiry-container {
   display: grid;

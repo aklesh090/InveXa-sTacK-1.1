@@ -2,6 +2,31 @@ const express = require('express');
 const router = express.Router();
 const { roleCheck } = require('../middleware/storeDb');
 
+function enrichProductLean(p) {
+    if (!p) return p;
+    const stock = Number(p.currentStock || 0);
+    const min = Number(p.minimumStock || 0);
+    const cost = Number(p.costPrice || 0);
+    const sell = Number(p.sellingPrice || 0);
+    let stockStatus = 'high';
+    if (stock <= 0) stockStatus = 'out';
+    else if (stock <= min) stockStatus = 'low';
+    else if (stock <= min * 2) stockStatus = 'medium';
+
+    const daysUntilExpiry = p.expiryDate
+        ? Math.ceil((new Date(p.expiryDate) - new Date()) / (1000 * 60 * 60 * 24))
+        : null;
+    const profitMargin = cost === 0 ? 0 : (((sell - cost) / cost) * 100).toFixed(2);
+
+    return {
+        ...p,
+        id: String(p._id),
+        stockStatus,
+        daysUntilExpiry,
+        profitMargin
+    };
+}
+
 // GET /api/products - list all products with optional filtering
 router.get('/', async (req, res) => {
     try {
@@ -19,7 +44,8 @@ router.get('/', async (req, res) => {
             ];
         }
 
-        let products = await Product.find(query).sort({ name: 1 });
+        const rawProducts = await Product.find(query).sort({ name: 1 }).lean();
+        let products = rawProducts.map(enrichProductLean);
 
         if (stockFilter) {
             products = products.filter(p => p.stockStatus === stockFilter);
@@ -34,9 +60,9 @@ router.get('/', async (req, res) => {
 // GET /api/products/:id
 router.get('/:id', async (req, res) => {
     try {
-        const product = await req.models.Product.findById(req.params.id);
+        const product = await req.models.Product.findById(req.params.id).lean();
         if (!product) return res.status(404).json({ error: 'Product not found' });
-        res.json(product);
+        res.json(enrichProductLean(product));
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

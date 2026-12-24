@@ -12,7 +12,8 @@ router.get('/', roleCheck('admin', 'owner'), async (req, res) => {
 
         const adjustments = await StockAdjustment.find(query)
             .sort({ createdAt: -1 })
-            .limit(parseInt(limit));
+            .limit(parseInt(limit))
+            .lean();
 
         res.json(adjustments);
     } catch (err) {

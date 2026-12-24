@@ -1,0 +1,58 @@
+# Invexa Sales Prediction & Product Recommendation Configuration
+
+locale:
+  country: IN
+  currency: INR
+  timezone: Asia/Kolkata
+  holiday_calendar_path: config/holidays_in.yaml
+
+data:
+  sku_granularity: store_product   # "store_product" (S001::P0001 -> 100 SKUs) or "product"
+  outlier_percentile: 0.995
+  min_history_days: 28
+  very_low_volume_14d_threshold: 1.0
+  discontinued_inactive_days: 90
+  system_outage_zero_fraction: 0.98
+
+modeling:
+  horizons: [7, 14, 30]
+  strategy: direct               # direct multi-horizon models
+  test_window_days: 42           # 6 weeks held-out test window
+  cv_folds: 3
+  cv_val_days: 42                # >= max horizon (30d) so 30d targets fit inside CV folds
+  optuna_trials: 25
+  quantiles: [0.1, 0.9]
+  random_seed: 42
+  tier_thresholds:
+    min_months_tier_b: 3
+    min_months_tier_c: 12
+    min_products_tier_c: 50
+    min_points_per_product: 30
+
+recommendations:
+  trend:
+    rising_growth_pct: 15.0
+    declining_growth_pct: -15.0
+    min_last_30d_units: 10
+  restock:
+    service_level_z: 1.65        # 95% service level
+    default_lead_time_days: 7
+  replace:
+    min_stock_cover_days: 60
+    no_growth_weeks: 8
+    holding_cost_rate_monthly: 0.02
+    top_n_candidates: 3
+  alerts:
+    overstock_days: 90
+    dead_stock_no_sales_days: 60
+    demand_spike_multiplier: 2.0
+
+scheduler:
+  enabled: true
+  nightly_forecast_cron: "0 2 * * *"    # 02:00 AM daily
+  weekly_retrain_cron: "0 3 * * 0"      # 03:00 AM every Sunday
+
+monitoring:
+  rolling_window_days: 14
+  wape_drift_alert_pct: 20.0
+  max_abs_bias_pct: 10.0

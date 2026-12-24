@@ -5,3 +5,14 @@ node_modules/
 Thumbs.db
 retail_store_inventory.csv
 _fix_structure.js
+python_agent/.venv/
+python_agent/__pycache__/
+**/__pycache__/
+Insta/orders.csv
+Insta/order_products__prior.csv
+prediction/.venv/
+prediction/.pytest_cache/
+prediction/.coverage
+prediction/*.egg-info/
+prediction/BigBasket Prod.csv
+prediction/BigBasket Products.csv/

@@ -5,7 +5,7 @@ const { roleCheck } = require('../middleware/storeDb');
 // GET /api/suppliers
 router.get('/', roleCheck('manager', 'admin', 'owner'), async (req, res) => {
     try {
-        const suppliers = await req.models.Supplier.find().sort({ name: 1 });
+        const suppliers = await req.models.Supplier.find().sort({ name: 1 }).lean();
         res.json(suppliers);
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -15,7 +15,7 @@ router.get('/', roleCheck('manager', 'admin', 'owner'), async (req, res) => {
 // GET /api/suppliers/:id
 router.get('/:id', roleCheck('manager', 'admin', 'owner'), async (req, res) => {
     try {
-        const supplier = await req.models.Supplier.findById(req.params.id);
+        const supplier = await req.models.Supplier.findById(req.params.id).lean();
         if (!supplier) return res.status(404).json({ error: 'Supplier not found' });
         res.json(supplier);
     } catch (err) {

@@ -1,0 +1,413 @@
+{
+  "dataset": "retail_store_inventory.csv",
+  "train_range": "2022-01-01 to 2023-08-08",
+  "test_range": "2023-08-09 to 2024-01-01",
+  "horizons": {
+    "7": [
+      {
+        "model_id": "pred_lightgbm (tweedie)",
+        "in_sample_train_wape": 0.2042,
+        "train_probe_wape": 0.2018,
+        "cv_wapes": [
+          0.2602,
+          0.2511,
+          0.2416
+        ],
+        "cv_mean_wape": 0.251,
+        "held_out_test_wape": 0.2489,
+        "test_minus_train_gap": 0.0447,
+        "test_minus_cv_gap": -0.0021,
+        "overfit_risk": "MODERATE",
+        "best_params": {
+          "objective": "tweedie",
+          "learning_rate": 0.11370159575730848,
+          "num_leaves": 55,
+          "min_child_samples": 20,
+          "subsample": 0.7136387385224853,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.7141915784487018,
+          "reg_alpha": 0.0026892128247368906,
+          "reg_lambda": 0.02922905212920092,
+          "n_estimators": 50,
+          "random_state": 42,
+          "n_jobs": -1,
+          "verbose": -1,
+          "tweedie_variance_power": 1.315972509321058
+        }
+      },
+      {
+        "model_id": "project_app_linear_regression",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.245,
+        "cv_wapes": [
+          0.2529,
+          0.2492,
+          0.2404
+        ],
+        "cv_mean_wape": 0.2475,
+        "held_out_test_wape": 0.2411,
+        "test_minus_train_gap": -0.0039,
+        "test_minus_cv_gap": -0.0064,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_intelligence_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.2451,
+        "cv_wapes": [
+          0.2514,
+          0.2479,
+          0.2418
+        ],
+        "cv_mean_wape": 0.247,
+        "held_out_test_wape": 0.242,
+        "test_minus_train_gap": -0.0031,
+        "test_minus_cv_gap": -0.005,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_linear_shrunk_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.2451,
+        "cv_wapes": [
+          0.2536,
+          0.2487,
+          0.2411
+        ],
+        "cv_mean_wape": 0.2478,
+        "held_out_test_wape": 0.2428,
+        "test_minus_train_gap": -0.0023,
+        "test_minus_cv_gap": -0.005,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_sarima_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.2728,
+        "cv_wapes": [
+          0.2867,
+          0.2748,
+          0.2724
+        ],
+        "cv_mean_wape": 0.278,
+        "held_out_test_wape": 0.2736,
+        "test_minus_train_gap": 0.0008,
+        "test_minus_cv_gap": -0.0044,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_holt_winters_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.3007,
+        "cv_wapes": [
+          0.3136,
+          0.3069,
+          0.2972
+        ],
+        "cv_mean_wape": 0.3059,
+        "held_out_test_wape": 0.3,
+        "test_minus_train_gap": -0.0007,
+        "test_minus_cv_gap": -0.0059,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "pred_moving_avg_28",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.2653,
+        "cv_wapes": [
+          0.2783,
+          0.2666,
+          0.266
+        ],
+        "cv_mean_wape": 0.2703,
+        "held_out_test_wape": 0.2665,
+        "test_minus_train_gap": 0.0012,
+        "test_minus_cv_gap": -0.0038,
+        "overfit_risk": "LOW"
+      }
+    ],
+    "14": [
+      {
+        "model_id": "pred_lightgbm (tweedie)",
+        "in_sample_train_wape": 0.1598,
+        "train_probe_wape": 0.1604,
+        "cv_wapes": [
+          0.181,
+          0.1854,
+          0.1791
+        ],
+        "cv_mean_wape": 0.1818,
+        "held_out_test_wape": 0.1719,
+        "test_minus_train_gap": 0.0121,
+        "test_minus_cv_gap": -0.0099,
+        "overfit_risk": "LOW",
+        "best_params": {
+          "objective": "tweedie",
+          "learning_rate": 0.02488824083859974,
+          "num_leaves": 39,
+          "min_child_samples": 11,
+          "subsample": 0.9682621407275738,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.7405729935600059,
+          "reg_alpha": 0.12976941336928302,
+          "reg_lambda": 0.0029155533757373392,
+          "n_estimators": 50,
+          "random_state": 42,
+          "n_jobs": -1,
+          "verbose": -1,
+          "tweedie_variance_power": 1.3600340105889055
+        }
+      },
+      {
+        "model_id": "project_app_linear_regression",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.1828,
+        "cv_wapes": [
+          0.1811,
+          0.1839,
+          0.1808
+        ],
+        "cv_mean_wape": 0.1819,
+        "held_out_test_wape": 0.1735,
+        "test_minus_train_gap": -0.0093,
+        "test_minus_cv_gap": -0.0084,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_intelligence_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.1833,
+        "cv_wapes": [
+          0.1798,
+          0.1833,
+          0.1829
+        ],
+        "cv_mean_wape": 0.182,
+        "held_out_test_wape": 0.1748,
+        "test_minus_train_gap": -0.0085,
+        "test_minus_cv_gap": -0.0072,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_linear_shrunk_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.1827,
+        "cv_wapes": [
+          0.182,
+          0.1841,
+          0.1812
+        ],
+        "cv_mean_wape": 0.1824,
+        "held_out_test_wape": 0.1764,
+        "test_minus_train_gap": -0.0063,
+        "test_minus_cv_gap": -0.006,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_sarima_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.2166,
+        "cv_wapes": [
+          0.2281,
+          0.2149,
+          0.2205
+        ],
+        "cv_mean_wape": 0.2212,
+        "held_out_test_wape": 0.2177,
+        "test_minus_train_gap": 0.0011,
+        "test_minus_cv_gap": -0.0035,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_holt_winters_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.2553,
+        "cv_wapes": [
+          0.2674,
+          0.2549,
+          0.2566
+        ],
+        "cv_mean_wape": 0.2596,
+        "held_out_test_wape": 0.2537,
+        "test_minus_train_gap": -0.0016,
+        "test_minus_cv_gap": -0.0059,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "pred_moving_avg_28",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.2067,
+        "cv_wapes": [
+          0.2168,
+          0.206,
+          0.2109
+        ],
+        "cv_mean_wape": 0.2112,
+        "held_out_test_wape": 0.2097,
+        "test_minus_train_gap": 0.003,
+        "test_minus_cv_gap": -0.0015,
+        "overfit_risk": "LOW"
+      }
+    ],
+    "30": [
+      {
+        "model_id": "pred_lightgbm (regression)",
+        "in_sample_train_wape": 0.1058,
+        "train_probe_wape": 0.1044,
+        "cv_wapes": [
+          0.1189,
+          0.1251,
+          0.1306
+        ],
+        "cv_mean_wape": 0.1249,
+        "held_out_test_wape": 0.1216,
+        "test_minus_train_gap": 0.0158,
+        "test_minus_cv_gap": -0.0033,
+        "overfit_risk": "LOW",
+        "best_params": {
+          "objective": "regression",
+          "learning_rate": 0.02567895331620816,
+          "num_leaves": 29,
+          "min_child_samples": 28,
+          "subsample": 0.8096244944759625,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.9248115864875548,
+          "reg_alpha": 0.0008674832802525459,
+          "reg_lambda": 0.02608388046560993,
+          "n_estimators": 50,
+          "random_state": 42,
+          "n_jobs": -1,
+          "verbose": -1
+        }
+      },
+      {
+        "model_id": "project_app_linear_regression",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.1323,
+        "cv_wapes": [
+          0.1285,
+          0.1322,
+          0.1297
+        ],
+        "cv_mean_wape": 0.1301,
+        "held_out_test_wape": 0.1246,
+        "test_minus_train_gap": -0.0077,
+        "test_minus_cv_gap": -0.0055,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_intelligence_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.1329,
+        "cv_wapes": [
+          0.1261,
+          0.131,
+          0.1318
+        ],
+        "cv_mean_wape": 0.1296,
+        "held_out_test_wape": 0.1257,
+        "test_minus_train_gap": -0.0072,
+        "test_minus_cv_gap": -0.0039,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_linear_shrunk_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.1327,
+        "cv_wapes": [
+          0.1293,
+          0.1331,
+          0.1309
+        ],
+        "cv_mean_wape": 0.1311,
+        "held_out_test_wape": 0.1287,
+        "test_minus_train_gap": -0.004,
+        "test_minus_cv_gap": -0.0024,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_sarima_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.1788,
+        "cv_wapes": [
+          0.184,
+          0.1794,
+          0.1804
+        ],
+        "cv_mean_wape": 0.1813,
+        "held_out_test_wape": 0.1845,
+        "test_minus_train_gap": 0.0057,
+        "test_minus_cv_gap": 0.0032,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "candidate_holt_winters_v2",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.2274,
+        "cv_wapes": [
+          0.2361,
+          0.2246,
+          0.2303
+        ],
+        "cv_mean_wape": 0.2303,
+        "held_out_test_wape": 0.2292,
+        "test_minus_train_gap": 0.0018,
+        "test_minus_cv_gap": -0.0011,
+        "overfit_risk": "LOW"
+      },
+      {
+        "model_id": "pred_moving_avg_28",
+        "in_sample_train_wape": null,
+        "train_probe_wape": 0.1639,
+        "cv_wapes": [
+          0.1633,
+          0.1686,
+          0.1642
+        ],
+        "cv_mean_wape": 0.1654,
+        "held_out_test_wape": 0.1693,
+        "test_minus_train_gap": 0.0054,
+        "test_minus_cv_gap": 0.0039,
+        "overfit_risk": "LOW"
+      }
+    ]
+  },
+  "cross_store_generalization": {
+    "horizon": 30,
+    "seen_stores": [
+      "S001",
+      "S002",
+      "S003"
+    ],
+    "unseen_stores": [
+      "S004",
+      "S005"
+    ],
+    "results": [
+      {
+        "model_id": "pred_lightgbm (regression)",
+        "seen_stores_wape": 0.1314,
+        "unseen_stores_wape": 0.1269,
+        "unseen_minus_seen_gap": -0.0045
+      },
+      {
+        "model_id": "project_app_linear_regression",
+        "seen_stores_wape": 0.1214,
+        "unseen_stores_wape": 0.1293,
+        "unseen_minus_seen_gap": 0.0079
+      },
+      {
+        "model_id": "candidate_intelligence_v2",
+        "seen_stores_wape": 0.1222,
+        "unseen_stores_wape": 0.131,
+        "unseen_minus_seen_gap": 0.0088
+      },
+      {
+        "model_id": "candidate_linear_shrunk_v2",
+        "seen_stores_wape": 0.1257,
+        "unseen_stores_wape": 0.1333,
+        "unseen_minus_seen_gap": 0.0076
+      }
+    ]
+  }
+}

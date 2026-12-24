@@ -9,8 +9,9 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=20261221b">
     <link rel="stylesheet" href="analysis.css">
+    <link rel="stylesheet" href="voice-agent.css?v=20261220e">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/quagga@0.12.1/dist/quagga.min.js"></script>
@@ -1220,7 +1221,21 @@
                 <!-- Expiry Tracking Section -->
                 <section id="expiry" class="section">
                     <div class="section-header">
-                        <h1>Expiry Tracking</h1>
+                        <div class="section-header-copy">
+                            <h1>Expiry Tracking</h1>
+                            <p class="section-subtitle">Monitor expired items and products approaching expiration</p>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                            <label for="expiryWindowFilter" style="font-size:0.85rem;color:var(--color-text-secondary);font-weight:600;">Window:</label>
+                            <select id="expiryWindowFilter" class="form-control" style="width:auto;min-width:190px;">
+                                <option value="expired">Expired Only</option>
+                                <option value="7">Within 7 Days</option>
+                                <option value="15">Within 15 Days</option>
+                                <option value="30" selected>Within 30 Days (Default)</option>
+                                <option value="60">Within 60 Days</option>
+                                <option value="90">Within 90 Days</option>
+                            </select>
+                        </div>
                     </div>
                     <div id="expiryList" class="expiry-container"></div>
                 </section>
@@ -2383,10 +2398,15 @@
         </div>
 
         <script src="analysis.js"></script>
-        <script src="app.js"></script>
+        <script src="app.js?v=20261221d"></script>
+        <script src="voice-audio-utils.js?v=20261221c"></script>
+        <script src="voice-agent.js?v=20261221e"></script>
         <script>
             // Logout function (shows integrated login screen)
             function logout() {
+                if (window.invexaAgent && typeof window.invexaAgent.dispose === 'function') {
+                    window.invexaAgent.dispose();
+                }
                 localStorage.removeItem('invexa_token');
                 localStorage.removeItem('invexa_user');
                 showLoginScreen();

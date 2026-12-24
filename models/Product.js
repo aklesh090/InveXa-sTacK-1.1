@@ -97,6 +97,11 @@ productSchema.virtual('profitMargin').get(function () {
     return ((this.sellingPrice - this.costPrice) / this.costPrice * 100).toFixed(2);
 });
 
+productSchema.index({ name: 1 });
+productSchema.index({ category: 1 });
+productSchema.index({ expiryDate: 1 });
+productSchema.index({ supplier: 1 });
+
 productSchema.set('toJSON', { virtuals: true });
 productSchema.set('toObject', { virtuals: true });
 

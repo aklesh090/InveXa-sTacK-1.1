@@ -2,32 +2,52 @@ const express = require('express');
 const router = express.Router();
 const { roleCheck } = require('../middleware/storeDb');
 
-// GET /api/categories - list all with dynamic stats
+// GET /api/categories - list all with dynamic stats (single parallel aggregation, no N+1)
 router.get('/', roleCheck('manager', 'admin', 'owner'), async (req, res) => {
     try {
         const Category = req.models.Category;
         const Product = req.models.Product;
-        const categories = await Category.find().sort({ name: 1 });
 
-        const enriched = await Promise.all(categories.map(async (cat) => {
-            const products = await Product.find({ category: cat.name });
-            const totalProducts = products.length;
-            const totalValue = products.reduce((sum, p) => sum + (p.currentStock * p.costPrice), 0);
-            const avgMargin = totalProducts > 0
-                ? products.reduce((sum, p) => {
-                    const margin = p.costPrice > 0 ? ((p.sellingPrice - p.costPrice) / p.costPrice * 100) : 0;
-                    return sum + margin;
-                }, 0) / totalProducts
-                : 0;
+        const [categories, productStats] = await Promise.all([
+            Category.find().sort({ name: 1 }).lean(),
+            Product.aggregate([
+                {
+                    $group: {
+                        _id: '$category',
+                        totalProducts: { $sum: 1 },
+                        totalValue: { $sum: { $multiply: ['$currentStock', '$costPrice'] } },
+                        marginSum: {
+                            $sum: {
+                                $cond: [
+                                    { $gt: ['$costPrice', 0] },
+                                    { $multiply: [{ $divide: [{ $subtract: ['$sellingPrice', '$costPrice'] }, '$costPrice'] }, 100] },
+                                    0
+                                ]
+                            }
+                        }
+                    }
+                }
+            ])
+        ]);
 
+        const statsByCat = new Map(productStats.map((s) => [s._id, s]));
+        const enriched = categories.map((cat) => {
+            const st = statsByCat.get(cat.name);
+            const totalProducts = st ? st.totalProducts : 0;
+            const totalValue = st ? st.totalValue : 0;
+            const avgMargin = totalProducts > 0 ? (st.marginSum / totalProducts) : 0;
             return {
-                _id: cat._id, id: cat._id, name: cat.name,
-                description: cat.description, totalProducts,
+                _id: cat._id,
+                id: cat._id,
+                name: cat.name,
+                description: cat.description,
+                totalProducts,
                 totalValue: parseFloat(totalValue.toFixed(2)),
                 avgMargin: parseFloat(avgMargin.toFixed(1)),
-                createdAt: cat.createdAt, updatedAt: cat.updatedAt
+                createdAt: cat.createdAt,
+                updatedAt: cat.updatedAt
             };
-        }));
+        });
 
         res.json(enriched);
     } catch (err) {

@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const compression = require('compression');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const morgan = require('morgan');
@@ -11,13 +12,14 @@ const PORT = process.env.PORT || 5000;
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/grocery_inventory';
 
 // ─── Middleware ────────────────────────────────────────────────────────────────
+app.use(compression({ threshold: 1024 }));
 app.use(cors({
     origin: '*',
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization']
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id']
 }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 if (process.env.NODE_ENV !== 'test') {
     app.use(morgan('dev'));
 }
@@ -44,6 +46,10 @@ app.use('/api/reorder', storeDb, require('./routes/reorder'));
 const voiceCallRouter = require('./routes/voicecall');
 app.post('/api/voice-call/webhook', voiceCallRouter.handleWebhook);
 app.use('/api/voice-call', storeDb, voiceCallRouter);
+
+// ─── InveXa Python AI Voice Agent Routes ──────────────────────────────────────
+const invexaAgent = require('./routes/invexaAgent');
+app.use('/api/invexa-agent', storeDb, invexaAgent.router);
 
 // ─── Health Check ──────────────────────────────────────────────────────────────
 app.get('/api/health', async (req, res) => {
@@ -91,6 +97,9 @@ mongoose.connect(MONGODB_URI)
             console.log(`Dashboard:    http://localhost:${PORT}`);
             console.log(`API Health:   http://localhost:${PORT}/api/health`);
             console.log(`\nMulti-store mode enabled. Each store uses its own database.`);
+            invexaAgent.ensurePythonAgentRunning().catch(err => {
+                console.warn('[InveXa Agent] Background Python startup warning:', err.message);
+            });
         });
     })
     .catch(err => {

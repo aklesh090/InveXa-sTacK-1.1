@@ -253,6 +253,11 @@ class GroceryInventorySystem {
             stockFilter.addEventListener('change', (e) => this.filterProducts());
         }
 
+        const expiryWindowFilter = document.getElementById('expiryWindowFilter');
+        if (expiryWindowFilter) {
+            expiryWindowFilter.addEventListener('change', () => this.renderExpiryTracking());
+        }
+
         // Barcode scanning
         const scanBarcodeBtn = document.getElementById('scanBarcodeBtn');
         if (scanBarcodeBtn) {
@@ -453,7 +458,7 @@ class GroceryInventorySystem {
             sum + (product.currentStock * product.costPrice), 0);
         const lowStockCount = this.products.filter(product =>
             product.currentStock <= product.minimumStock).length;
-        const expiringCount = this.getExpiringProducts().length;
+        const expiringCount = this.getExpiringProducts(30).length;
 
         const totalProductsEl = document.getElementById('totalProducts');
         const totalValueEl = document.getElementById('totalValue');
@@ -773,9 +778,9 @@ class GroceryInventorySystem {
                     </td>
                     <td>${this.escapeHtml(product.supplier)}</td>
                     <td>
-                        <div>${new Date(product.expiryDate).toLocaleDateString()}</div>
+                        <div>${product.expiryDate ? new Date(product.expiryDate).toLocaleDateString() : 'N/A'}</div>
                         <div style="font-size: 0.8em; color: var(--color-text-secondary);">
-                            ${this.getDaysUntilExpiry(product.expiryDate)} days
+                            ${(() => { const d = this.getDaysUntilExpiry(product.expiryDate); return d === null ? 'No date' : `${d} days`; })()}
                         </div>
                     </td>
                     <td>${this.escapeHtml(product.location)}</td>
@@ -1091,14 +1096,57 @@ class GroceryInventorySystem {
         }
     }
 
+    getAlertCards() {
+        return this.products
+            .filter(product => product.currentStock <= product.minimumStock)
+            .map((product, index) => {
+                const deficit = product.minimumStock - product.currentStock;
+                const suggestedQuantity = Math.max(deficit * 2, product.minimumStock);
+                return {
+                    cardNumber: index + 1,
+                    product,
+                    suggestedQuantity
+                };
+            });
+    }
+
+    getReorderCards() {
+        return this.generateReorderSuggestions().map((suggestion, index) => ({
+            cardNumber: index + 1,
+            product: suggestion.product,
+            suggestedQuantity: suggestion.suggestedQuantity,
+            reason: suggestion.reason,
+            priority: suggestion.priority
+        }));
+    }
+
+    getVoiceCardContext() {
+        const activeEl = document.querySelector('.section.active');
+        return {
+            activeSection: activeEl ? activeEl.id : 'dashboard',
+            alerts: this.getAlertCards().slice(0, 100).map(c => ({
+                cardNumber: c.cardNumber,
+                productId: String(c.product._id || c.product.id),
+                productName: c.product.name,
+                suggestedQuantity: c.suggestedQuantity
+            })),
+            reorder: this.getReorderCards().slice(0, 100).map(c => ({
+                cardNumber: c.cardNumber,
+                productId: String(c.product._id || c.product.id),
+                productName: c.product.name,
+                suggestedQuantity: c.suggestedQuantity,
+                priority: c.priority
+            }))
+        };
+    }
+
     renderAlerts() {
         const alertsList = document.getElementById('alertsList');
         if (!alertsList) return;
 
-        const lowStockProducts = this.products.filter(product =>
-            product.currentStock <= product.minimumStock);
+        const alertCards = this.getAlertCards();
 
-        if (lowStockProducts.length === 0) {
+        if (alertCards.length === 0) {
             alertsList.innerHTML = `
                 <div class="placeholder-content">
                     <i class="fas fa-check-circle" style="color: var(--color-success);"></i>
@@ -1108,24 +1156,25 @@ class GroceryInventorySystem {
             return;
         }
 
-        alertsList.innerHTML = lowStockProducts.map(product => {
-            const deficit = product.minimumStock - product.currentStock;
-            const suggestedQty = Math.max(deficit * 2, product.minimumStock);
+        alertsList.innerHTML = alertCards.map(({ cardNumber, product, suggestedQuantity }) => {
             const pid = product._id || product.id;
             return `
-            <div class="alert-item">
+            <div class="alert-item" data-card-number="${cardNumber}" data-product-id="${pid}">
                 <div class="alert-content">
-                    <h4>${this.escapeHtml(product.name)}</h4>
+                    <div class="alert-card-header">
+                        <span class="card-index-badge card-index-badge--alert" title="Say 'Order card ${cardNumber} in low stock alerts'">Card #${cardNumber}</span>
+                        <h4>${this.escapeHtml(product.name)}</h4>
+                    </div>
                     <p>Current stock: <strong style="color:#ef4444;">${product.currentStock}</strong> | Minimum required: ${product.minimumStock}</p>
                     <p style="color: var(--color-text-secondary); font-size: 0.9em;">
-                        Supplier: ${product.supplier} | Location: ${product.location} | Suggested order: ${suggestedQty} units
+                        Supplier: ${product.supplier} | Location: ${product.location} | Suggested order: ${suggestedQuantity} units
                     </p>
                 </div>
                 <div class="alert-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button class="btn btn--primary btn--sm" onclick="app.executeReorder('${pid}', ${suggestedQty})">
+                    <button class="btn btn--primary btn--sm" onclick="app.executeReorder('${pid}', ${suggestedQuantity})">
                         <i class="fas fa-envelope"></i> Reorder (Email)
                     </button>
-                    <button class="btn btn--sm" style="background:#10b981;color:#fff;border:none;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600;" onclick="app.markOrderReceived('${pid}', '${product.name.replace(/'/g, "\\'")}', ${suggestedQty})">
+                    <button class="btn btn--sm" style="background:#10b981;color:#fff;border:none;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600;" onclick="app.markOrderReceived('${pid}', '${product.name.replace(/'/g, "\\'")}', ${suggestedQuantity})">
                         <i class="fas fa-check-double"></i> Mark Received
                     </button>
                 </div>
@@ -1137,9 +1186,9 @@ class GroceryInventorySystem {
         const reorderList = document.getElementById('reorderList');
         if (!reorderList) return;
 
-        const reorderSuggestions = this.generateReorderSuggestions();
+        const reorderCards = this.getReorderCards();
 
-        if (reorderSuggestions.length === 0) {
+        if (reorderCards.length === 0) {
             reorderList.innerHTML = `
                 <div class="placeholder-content">
                     <i class="fas fa-sync-alt"></i>
@@ -1149,8 +1198,14 @@ class GroceryInventorySystem {
             return;
         }
 
-        reorderList.innerHTML = reorderSuggestions.map(suggestion => `
-            <div class="reorder-item">
+        reorderList.innerHTML = reorderCards.map(suggestion => {
+            const pid = suggestion.product._id || suggestion.product.id;
+            return `
+            <div class="reorder-item" data-card-number="${suggestion.cardNumber}" data-product-id="${pid}">
+                <div class="reorder-card-header">
+                    <span class="card-index-badge" title="Say 'Order card ${suggestion.cardNumber} in auto reordering'">Card #${suggestion.cardNumber}</span>
+                    <span class="status-indicator status-indicator--${suggestion.priority}">${suggestion.priority.toUpperCase()}</span>
+                </div>
                 <h4>${this.escapeHtml(suggestion.product.name)}</h4>
                 <div class="reorder-details">
                     <p><strong>Current Stock:</strong> ${suggestion.product.currentStock}</p>
@@ -1161,31 +1216,33 @@ class GroceryInventorySystem {
                     <p><strong>Est. Lead Time:</strong> ${this.getSupplierLeadTime(suggestion.product.supplier)} days</p>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-                    <button class="btn btn--primary btn--sm" onclick="app.executeReorder('${suggestion.product._id || suggestion.product.id}', ${suggestion.suggestedQuantity})" title="Send reorder email only">
+                    <button class="btn btn--primary btn--sm" onclick="app.executeReorder('${pid}', ${suggestion.suggestedQuantity})" title="Send reorder email only">
                         <i class="fas fa-envelope"></i>  Email Order
                     </button>
-                    <button class="btn btn--sm btn--call" onclick="app.callAndEmailSupplier('${suggestion.product._id || suggestion.product.id}', ${suggestion.suggestedQuantity})" title="AI voice call supplier + send confirmation email">
+                    <button class="btn btn--sm btn--call" onclick="app.callAndEmailSupplier('${pid}', ${suggestion.suggestedQuantity})" title="AI voice call supplier + send confirmation email">
                         <i class="fas fa-phone"></i>  Call + Email
                     </button>
-                    <button class="btn btn--sm" style="background:#10b981;color:#fff;border:none;border-radius:8px;padding:8px 16px;cursor:pointer;font-weight:600;" onclick="app.markOrderReceived('${suggestion.product._id || suggestion.product.id}', '${suggestion.product.name.replace(/'/g, "\\'")}', ${suggestion.suggestedQuantity})">
+                    <button class="btn btn--sm" style="background:#10b981;color:#fff;border:none;border-radius:8px;padding:8px 16px;cursor:pointer;font-weight:600;" onclick="app.markOrderReceived('${pid}', '${suggestion.product.name.replace(/'/g, "\\'")}', ${suggestion.suggestedQuantity})">
                         <i class="fas fa-check-double"></i> Mark Received
                     </button>
                 </div>
-            </div>
-        `).join('');
+            </div>`;
+        }).join('');
     }
 
     renderExpiryTracking() {
         const expiryList = document.getElementById('expiryList');
         if (!expiryList) return;
 
-        const expiringProducts = this.getExpiringProducts();
+        const filterVal = document.getElementById('expiryWindowFilter')?.value || '30';
+        const expiringProducts = this.getExpiringProducts(filterVal);
 
         if (expiringProducts.length === 0) {
+            const label = filterVal === 'expired' ? 'expired products' : `products expiring within ${filterVal} days`;
             expiryList.innerHTML = `
                 <div class="placeholder-content">
                     <i class="fas fa-calendar-check" style="color: var(--color-success);"></i>
-                    <p>No products expiring soon.</p>
+                    <p>No ${label}.</p>
                 </div>
             `;
             return;
@@ -1194,20 +1251,23 @@ class GroceryInventorySystem {
         expiryList.innerHTML = expiringProducts.map(product => {
             const daysUntilExpiry = this.getDaysUntilExpiry(product.expiryDate);
             const isExpired = daysUntilExpiry < 0;
-            const isCritical = daysUntilExpiry <= 3 && daysUntilExpiry >= 0;
-            const itemClass = isExpired ? 'critical' : isCritical ? 'critical' : 'warning';
+            const isCritical = daysUntilExpiry <= 7 && daysUntilExpiry >= 0;
+            const itemClass = isExpired || isCritical ? 'critical' : 'warning';
+            const remainingLabel = isExpired
+                ? `(Expired ${Math.abs(daysUntilExpiry)} days ago)`
+                : (daysUntilExpiry === 0 ? '(Expires today)' : `(${daysUntilExpiry} days remaining)`);
 
             return `
                 <div class="expiry-item ${itemClass}">
                     <h4>${this.escapeHtml(product.name)}</h4>
                     <p class="expiry-date">
                         Expires: ${new Date(product.expiryDate).toLocaleDateString()}
-                        <span style="color: ${isExpired ? 'var(--color-error)' : isCritical ? 'var(--color-error)' : 'var(--color-warning)'};">
-                            ${isExpired ? `(Expired ${Math.abs(daysUntilExpiry)} days ago)` : `(${daysUntilExpiry} days remaining)`}
+                        <span style="color: ${isExpired || isCritical ? 'var(--color-error)' : 'var(--color-warning)'};">
+                            ${remainingLabel}
                         </span>
                     </p>
                     <p style="font-size: 0.9em; color: var(--color-text-secondary);">
-                        Stock: ${product.currentStock} | Batch: ${product.batchNumber} | Location: ${product.location}
+                        Category: ${this.escapeHtml(product.category || '')} | Stock: ${product.currentStock} | Batch: ${this.escapeHtml(product.batchNumber || 'N/A')} | Location: ${this.escapeHtml(product.location || 'N/A')}
                     </p>
                     ${isExpired || isCritical ? `
                         <div style="margin-top: 12px;">
@@ -1858,12 +1918,16 @@ class GroceryInventorySystem {
 
     async generateAIStrategy() {
         const keyInput = document.getElementById('geminiApiKey');
+        const agentKeyInput = document.getElementById('invexaKeyInput');
         const output = document.getElementById('aiStrategyOutput');
         const btn = document.getElementById('aiStrategyBtn');
 
         const savedKey = localStorage.getItem('gemini_api_key') || '';
-        if (keyInput && !keyInput.value && savedKey) keyInput.value = savedKey;
-        const apiKey = (keyInput && keyInput.value.trim()) || savedKey;
+        const candidateKey = (keyInput && keyInput.value.trim())
+            || (agentKeyInput && agentKeyInput.value.trim())
+            || savedKey;
+        if (keyInput && !keyInput.value && candidateKey) keyInput.value = candidateKey;
+        const apiKey = candidateKey;
 
         if (!apiKey) {
             if (output) output.innerHTML = '<div style="color:#ef4444;padding:12px;border-radius:8px;background:rgba(239,68,68,0.08);"><i class="fas fa-key"></i> Please paste your free Gemini API key. Get one free (no credit card) at <a href="https://ai.google.dev" target="_blank" style="color:#4285F4;">ai.google.dev</a>.</div>';
@@ -2127,16 +2191,25 @@ Use the actual product names. Be specific and concise for a small retail owner.`
     }
 
     getDaysUntilExpiry(expiryDate) {
-        const today = new Date();
+        if (!expiryDate) return null;
         const expiry = new Date(expiryDate);
+        if (Number.isNaN(expiry.getTime())) return null;
+        const today = new Date();
         const diffTime = expiry - today;
         return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     }
 
-    getExpiringProducts() {
+    getExpiringProducts(windowOverride = null) {
+        const rawWindow = windowOverride !== null && windowOverride !== undefined
+            ? String(windowOverride)
+            : (document.getElementById('expiryWindowFilter')?.value || '30');
+        const onlyExpired = rawWindow === 'expired';
+        const maxDays = onlyExpired ? -1 : Math.max(1, parseInt(rawWindow, 10) || 30);
+
         return this.products.filter(product => {
             const daysUntilExpiry = this.getDaysUntilExpiry(product.expiryDate);
-            return daysUntilExpiry <= 7;
+            if (daysUntilExpiry === null) return false;
+            return onlyExpired ? daysUntilExpiry < 0 : daysUntilExpiry <= maxDays;
         }).sort((a, b) => new Date(a.expiryDate) - new Date(b.expiryDate));
     }
 
@@ -2728,17 +2801,22 @@ Use the actual product names. Be specific and concise for a small retail owner.`
     }
 
     switchAnalyticsTab(tabName) {
-        // Update tab buttons
-        document.querySelectorAll('.tab-btn').forEach(btn => {
+        const container = document.getElementById('prediction');
+        if (!container) return;
+        const allowed = new Set(['forecasts', 'anomalies', 'seasonal', 'procurement', 'strategy']);
+        if (!allowed.has(tabName)) return;
+
+        container.querySelectorAll('.analytics-tabs .tab-btn').forEach(btn => {
             btn.classList.remove('active');
         });
-        document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+        const targetBtn = container.querySelector(`.analytics-tabs .tab-btn[data-tab="${tabName}"]`);
+        if (targetBtn) targetBtn.classList.add('active');
 
-        // Update tab content
-        document.querySelectorAll('.analytics-tab-content').forEach(content => {
+        container.querySelectorAll('.analytics-tab-content').forEach(content => {
             content.classList.remove('active');
         });
-        document.getElementById(`${tabName}-tab`).classList.add('active');
+        const targetContent = document.getElementById(`${tabName}-tab`);
+        if (targetContent) targetContent.classList.add('active');
     }
 
     performHistoricalAggregation(level) {
@@ -5121,4 +5199,5 @@ Use the actual product names. Be specific and concise for a small retail owner.`
 let app;
 window.addEventListener('DOMContentLoaded', () => {
     app = new GroceryInventorySystem();
+    window.app = app;
 });

@@ -3,13 +3,25 @@ const jwt = require('jsonwebtoken');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'invexa-stack-secret-2026';
 
-// Cache for database connections per store
+// Pre-load schemas once at startup rather than on every HTTP request
+const MODEL_SCHEMAS = {
+    Product: require('../models/Product').schema,
+    Category: require('../models/Category').schema,
+    Supplier: require('../models/Supplier').schema,
+    Sale: require('../models/Sale').schema,
+    StockAdjustment: require('../models/StockAdjustment').schema,
+    ReorderLog: require('../models/ReorderLog').schema,
+    PendingVoiceAction: require('../models/PendingVoiceAction').schema,
+    VoiceAuditLog: require('../models/VoiceAuditLog').schema
+};
+
+// Cache for database connections and bound Mongoose models per store
 const dbConnections = {};
+const dbModelsCache = {};
 
 /**
  * Middleware that reads storeCode from JWT and switches
  * all Mongoose models to the store-specific database.
- * Models are re-registered on the store's DB connection.
  */
 function storeDb(req, res, next) {
     try {
@@ -25,31 +37,24 @@ function storeDb(req, res, next) {
 
         req.user = decoded;
 
-        // Use mongoose.connection.useDb() to switch to the store's database
         const dbName = decoded.storeDbName;
         if (!dbConnections[dbName]) {
             dbConnections[dbName] = mongoose.connection.useDb(dbName, { useCache: true });
         }
         req.storeDb = dbConnections[dbName];
 
-        // Register models on the store-specific connection
-        const modelFiles = {
-            Product: require('../models/Product'),
-            Category: require('../models/Category'),
-            Supplier: require('../models/Supplier'),
-            Sale: require('../models/Sale'),
-            StockAdjustment: require('../models/StockAdjustment'),
-            ReorderLog: require('../models/ReorderLog')
-        };
-
-        req.models = {};
-        for (const [name, model] of Object.entries(modelFiles)) {
-            try {
-                req.models[name] = req.storeDb.model(name);
-            } catch {
-                req.models[name] = req.storeDb.model(name, model.schema);
+        if (!dbModelsCache[dbName]) {
+            const models = {};
+            for (const [name, schema] of Object.entries(MODEL_SCHEMAS)) {
+                try {
+                    models[name] = req.storeDb.model(name);
+                } catch {
+                    models[name] = req.storeDb.model(name, schema);
+                }
             }
+            dbModelsCache[dbName] = models;
         }
+        req.models = dbModelsCache[dbName];
 
         next();
     } catch (err) {

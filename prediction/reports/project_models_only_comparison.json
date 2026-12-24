@@ -1,0 +1,1376 @@
+{
+  "dataset": {
+    "csv_path": "retail_store_inventory.csv",
+    "total_days": 731,
+    "train_days": 585,
+    "test_days": 146,
+    "train_range": "2022-01-01 to 2023-08-08",
+    "test_range": "2023-08-09 to 2024-01-01",
+    "products": 100
+  },
+  "models_tested": [
+    {
+      "id": "project_app_sarima",
+      "source": "public/app.js :: sarimaForecast"
+    },
+    {
+      "id": "project_app_holt_winters",
+      "source": "public/app.js :: exponentialSmoothingForecast"
+    },
+    {
+      "id": "project_app_linear_regression",
+      "source": "public/app.js :: linearRegressionForecast"
+    },
+    {
+      "id": "project_intelligence_hybrid",
+      "source": "public/analysis.js :: forecast"
+    },
+    {
+      "id": "project_backtest_sarima",
+      "source": "evaluate-ai-accuracy.js :: sarimaForecast"
+    }
+  ],
+  "horizons": {
+    "7": [
+      {
+        "model_id": "project_app_linear_regression",
+        "horizon": 7,
+        "accuracy_pct": 75.89,
+        "runtime_ms": 1204.52,
+        "n_rows": 14000,
+        "wape": 0.2411,
+        "mae": 229.5097,
+        "rmse": 287.9907,
+        "bias": -0.0012,
+        "interval_coverage": null,
+        "trend_accuracy": 0.425,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2660,
+            "wape": 0.2427,
+            "mae": 230.2332,
+            "rmse": 289.8503,
+            "bias": -0.0014,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4274
+          },
+          "Electronics": {
+            "n_rows": 3080,
+            "wape": 0.2513,
+            "mae": 238.165,
+            "rmse": 297.258,
+            "bias": -0.0035,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4127
+          },
+          "Furniture": {
+            "n_rows": 2520,
+            "wape": 0.2347,
+            "mae": 223.9395,
+            "rmse": 280.0069,
+            "bias": 0.0023,
+            "interval_coverage": null,
+            "trend_accuracy": 0.431
+          },
+          "Groceries": {
+            "n_rows": 3360,
+            "wape": 0.2369,
+            "mae": 220.7177,
+            "rmse": 273.1779,
+            "bias": 0.0244,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4295
+          },
+          "Toys": {
+            "n_rows": 2380,
+            "wape": 0.2387,
+            "mae": 235.8103,
+            "rmse": 302.0854,
+            "bias": -0.0359,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4256
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 4620,
+            "wape": 0.234,
+            "mae": 239.4975,
+            "rmse": 304.4144,
+            "bias": -0.036,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4245
+          },
+          "low": {
+            "n_rows": 4760,
+            "wape": 0.245,
+            "mae": 215.0388,
+            "rmse": 267.8569,
+            "bias": 0.032,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4363
+          },
+          "medium": {
+            "n_rows": 4620,
+            "wape": 0.245,
+            "mae": 234.4314,
+            "rmse": 291.1007,
+            "bias": 0.0046,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4139
+          }
+        }
+      },
+      {
+        "model_id": "project_intelligence_hybrid",
+        "horizon": 7,
+        "accuracy_pct": 73.66,
+        "runtime_ms": 12014.1,
+        "n_rows": 14000,
+        "wape": 0.2634,
+        "mae": 250.774,
+        "rmse": 311.3902,
+        "bias": 0.0409,
+        "interval_coverage": null,
+        "trend_accuracy": 0.3929,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2660,
+            "wape": 0.2669,
+            "mae": 253.1646,
+            "rmse": 312.597,
+            "bias": 0.0538,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3857
+          },
+          "Electronics": {
+            "n_rows": 3080,
+            "wape": 0.2685,
+            "mae": 254.4437,
+            "rmse": 318.049,
+            "bias": 0.019,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3737
+          },
+          "Furniture": {
+            "n_rows": 2520,
+            "wape": 0.252,
+            "mae": 240.4094,
+            "rmse": 297.9156,
+            "bias": 0.0266,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4071
+          },
+          "Groceries": {
+            "n_rows": 3360,
+            "wape": 0.2684,
+            "mae": 250.0835,
+            "rmse": 306.6449,
+            "bias": 0.0835,
+            "interval_coverage": null,
+            "trend_accuracy": 0.397
+          },
+          "Toys": {
+            "n_rows": 2380,
+            "wape": 0.2585,
+            "mae": 255.3019,
+            "rmse": 321.7631,
+            "bias": 0.0121,
+            "interval_coverage": null,
+            "trend_accuracy": 0.405
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 4620,
+            "wape": 0.2545,
+            "mae": 260.4751,
+            "rmse": 324.7732,
+            "bias": 0.0159,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3898
+          },
+          "low": {
+            "n_rows": 4760,
+            "wape": 0.2701,
+            "mae": 237.0597,
+            "rmse": 293.8951,
+            "bias": 0.0632,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4029
+          },
+          "medium": {
+            "n_rows": 4620,
+            "wape": 0.2667,
+            "mae": 255.2026,
+            "rmse": 315.2149,
+            "bias": 0.0465,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3857
+          }
+        }
+      },
+      {
+        "model_id": "project_app_holt_winters",
+        "horizon": 7,
+        "accuracy_pct": 51.21,
+        "runtime_ms": 2159.83,
+        "n_rows": 14000,
+        "wape": 0.4879,
+        "mae": 464.4603,
+        "rmse": 590.2506,
+        "bias": 0.0626,
+        "interval_coverage": null,
+        "trend_accuracy": 0.3295,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2660,
+            "wape": 0.4967,
+            "mae": 471.1368,
+            "rmse": 598.0703,
+            "bias": 0.0596,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3244
+          },
+          "Electronics": {
+            "n_rows": 3080,
+            "wape": 0.4895,
+            "mae": 463.8563,
+            "rmse": 594.8856,
+            "bias": 0.0624,
+            "interval_coverage": null,
+            "trend_accuracy": 0.35
+          },
+          "Furniture": {
+            "n_rows": 2520,
+            "wape": 0.4782,
+            "mae": 456.2443,
+            "rmse": 578.984,
+            "bias": 0.0625,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3266
+          },
+          "Groceries": {
+            "n_rows": 3360,
+            "wape": 0.4838,
+            "mae": 450.7076,
+            "rmse": 571.2913,
+            "bias": 0.0669,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3182
+          },
+          "Toys": {
+            "n_rows": 2380,
+            "wape": 0.4919,
+            "mae": 485.8947,
+            "rmse": 613.139,
+            "bias": 0.0604,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3277
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 4620,
+            "wape": 0.4797,
+            "mae": 491.0376,
+            "rmse": 622.2853,
+            "bias": 0.0624,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3303
+          },
+          "low": {
+            "n_rows": 4760,
+            "wape": 0.4926,
+            "mae": 432.3347,
+            "rmse": 550.5106,
+            "bias": 0.063,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3292
+          },
+          "medium": {
+            "n_rows": 4620,
+            "wape": 0.4923,
+            "mae": 470.982,
+            "rmse": 596.8753,
+            "bias": 0.0625,
+            "interval_coverage": null,
+            "trend_accuracy": 0.329
+          }
+        }
+      },
+      {
+        "model_id": "project_backtest_sarima",
+        "horizon": 7,
+        "accuracy_pct": -249.03,
+        "runtime_ms": 4203.75,
+        "n_rows": 14000,
+        "wape": 3.4903,
+        "mae": 3322.6144,
+        "rmse": 9826.7078,
+        "bias": 3.1095,
+        "interval_coverage": null,
+        "trend_accuracy": 0.3186,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2660,
+            "wape": 1.8585,
+            "mae": 1762.8137,
+            "rmse": 3571.5071,
+            "bias": 1.332,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3132
+          },
+          "Electronics": {
+            "n_rows": 3080,
+            "wape": 2.8632,
+            "mae": 2713.3219,
+            "rmse": 5132.3618,
+            "bias": 2.5083,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3312
+          },
+          "Furniture": {
+            "n_rows": 2520,
+            "wape": 2.4941,
+            "mae": 2379.5105,
+            "rmse": 4226.4571,
+            "bias": 2.1043,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3139
+          },
+          "Groceries": {
+            "n_rows": 3360,
+            "wape": 6.6381,
+            "mae": 6184.5397,
+            "rmse": 18370.0027,
+            "bias": 6.3261,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3098
+          },
+          "Toys": {
+            "n_rows": 2380,
+            "wape": 2.8476,
+            "mae": 2812.6326,
+            "rmse": 4935.1979,
+            "bias": 2.5087,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3261
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 4620,
+            "wape": 2.6115,
+            "mae": 2673.1162,
+            "rmse": 4818.6361,
+            "bias": 2.255,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3216
+          },
+          "low": {
+            "n_rows": 4760,
+            "wape": 4.4936,
+            "mae": 3944.1726,
+            "rmse": 14183.6914,
+            "bias": 4.1409,
+            "interval_coverage": null,
+            "trend_accuracy": 0.316
+          },
+          "medium": {
+            "n_rows": 4620,
+            "wape": 3.4823,
+            "mae": 3331.7192,
+            "rmse": 7882.0119,
+            "bias": 3.049,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3184
+          }
+        }
+      },
+      {
+        "model_id": "project_app_sarima",
+        "horizon": 7,
+        "accuracy_pct": -16455.95,
+        "runtime_ms": 4092.62,
+        "n_rows": 14000,
+        "wape": 165.5595,
+        "mae": 157603.8722,
+        "rmse": 851709.4418,
+        "bias": 164.9103,
+        "interval_coverage": null,
+        "trend_accuracy": 0.3281,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2660,
+            "wape": 329.2617,
+            "mae": 312316.8989,
+            "rmse": 1661727.4381,
+            "bias": 328.25,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3305
+          },
+          "Electronics": {
+            "n_rows": 3080,
+            "wape": 63.2068,
+            "mae": 59897.6195,
+            "rmse": 180558.7445,
+            "bias": 62.7333,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3276
+          },
+          "Furniture": {
+            "n_rows": 2520,
+            "wape": 94.3104,
+            "mae": 89976.5118,
+            "rmse": 441867.7176,
+            "bias": 93.6979,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3258
+          },
+          "Groceries": {
+            "n_rows": 3360,
+            "wape": 190.526,
+            "mae": 177507.7099,
+            "rmse": 513013.2756,
+            "bias": 189.9482,
+            "interval_coverage": null,
+            "trend_accuracy": 0.331
+          },
+          "Toys": {
+            "n_rows": 2380,
+            "wape": 156.5604,
+            "mae": 154638.6037,
+            "rmse": 748622.7105,
+            "bias": 155.9491,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3244
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 4620,
+            "wape": 84.9729,
+            "mae": 86978.6492,
+            "rmse": 538062.0813,
+            "bias": 84.3963,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3251
+          },
+          "low": {
+            "n_rows": 4760,
+            "wape": 162.8147,
+            "mae": 142906.3804,
+            "rmse": 462587.4305,
+            "bias": 162.2491,
+            "interval_coverage": null,
+            "trend_accuracy": 0.33
+          },
+          "medium": {
+            "n_rows": 4620,
+            "wape": 254.3706,
+            "mae": 243371.9655,
+            "rmse": 1299317.7506,
+            "bias": 253.5645,
+            "interval_coverage": null,
+            "trend_accuracy": 0.329
+          }
+        }
+      }
+    ],
+    "14": [
+      {
+        "model_id": "project_app_linear_regression",
+        "horizon": 14,
+        "accuracy_pct": 82.65,
+        "runtime_ms": 1088.49,
+        "n_rows": 13300,
+        "wape": 0.1735,
+        "mae": 330.4466,
+        "rmse": 416.9978,
+        "bias": -0.0016,
+        "interval_coverage": null,
+        "trend_accuracy": 0.5172,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2527,
+            "wape": 0.1732,
+            "mae": 328.3056,
+            "rmse": 416.5214,
+            "bias": -0.0004,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5299
+          },
+          "Electronics": {
+            "n_rows": 2926,
+            "wape": 0.1828,
+            "mae": 346.7766,
+            "rmse": 435.1749,
+            "bias": -0.0049,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4952
+          },
+          "Furniture": {
+            "n_rows": 2394,
+            "wape": 0.1693,
+            "mae": 322.578,
+            "rmse": 411.1865,
+            "bias": 0.004,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5338
+          },
+          "Groceries": {
+            "n_rows": 3192,
+            "wape": 0.1682,
+            "mae": 313.8987,
+            "rmse": 388.7208,
+            "bias": 0.0234,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5154
+          },
+          "Toys": {
+            "n_rows": 2261,
+            "wape": 0.1736,
+            "mae": 343.3998,
+            "rmse": 437.659,
+            "bias": -0.0378,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5166
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 4389,
+            "wape": 0.1714,
+            "mae": 351.0964,
+            "rmse": 453.5379,
+            "bias": -0.039,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5265
+          },
+          "low": {
+            "n_rows": 4522,
+            "wape": 0.1809,
+            "mae": 317.3932,
+            "rmse": 392.8,
+            "bias": 0.0328,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5015
+          },
+          "medium": {
+            "n_rows": 4389,
+            "wape": 0.1689,
+            "mae": 323.2457,
+            "rmse": 402.8235,
+            "bias": 0.006,
+            "interval_coverage": null,
+            "trend_accuracy": 0.524
+          }
+        }
+      },
+      {
+        "model_id": "project_intelligence_hybrid",
+        "horizon": 14,
+        "accuracy_pct": 79.75,
+        "runtime_ms": 11558.65,
+        "n_rows": 13300,
+        "wape": 0.2025,
+        "mae": 385.6842,
+        "rmse": 478.2139,
+        "bias": 0.0409,
+        "interval_coverage": null,
+        "trend_accuracy": 0.4618,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2527,
+            "wape": 0.2059,
+            "mae": 390.216,
+            "rmse": 476.1422,
+            "bias": 0.0567,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4626
+          },
+          "Electronics": {
+            "n_rows": 2926,
+            "wape": 0.2063,
+            "mae": 391.5,
+            "rmse": 486.2122,
+            "bias": 0.0161,
+            "interval_coverage": null,
+            "trend_accuracy": 0.446
+          },
+          "Furniture": {
+            "n_rows": 2394,
+            "wape": 0.1903,
+            "mae": 362.5149,
+            "rmse": 457.2798,
+            "bias": 0.0266,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4883
+          },
+          "Groceries": {
+            "n_rows": 3192,
+            "wape": 0.2085,
+            "mae": 388.9179,
+            "rmse": 479.0519,
+            "bias": 0.0858,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4518
+          },
+          "Toys": {
+            "n_rows": 2261,
+            "wape": 0.1988,
+            "mae": 393.06,
+            "rmse": 490.4273,
+            "bias": 0.0097,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4675
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 4389,
+            "wape": 0.1954,
+            "mae": 400.3744,
+            "rmse": 502.3126,
+            "bias": 0.0148,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4725
+          },
+          "low": {
+            "n_rows": 4522,
+            "wape": 0.2151,
+            "mae": 377.5182,
+            "rmse": 461.8544,
+            "bias": 0.0685,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4491
+          },
+          "medium": {
+            "n_rows": 4389,
+            "wape": 0.1982,
+            "mae": 379.4076,
+            "rmse": 470.0044,
+            "bias": 0.0428,
+            "interval_coverage": null,
+            "trend_accuracy": 0.4641
+          }
+        }
+      },
+      {
+        "model_id": "project_app_holt_winters",
+        "horizon": 14,
+        "accuracy_pct": 45.24,
+        "runtime_ms": 2155.93,
+        "n_rows": 13300,
+        "wape": 0.5476,
+        "mae": 1042.8624,
+        "rmse": 1326.0153,
+        "bias": 0.0799,
+        "interval_coverage": null,
+        "trend_accuracy": 0.3027,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2527,
+            "wape": 0.5501,
+            "mae": 1042.5099,
+            "rmse": 1324.5813,
+            "bias": 0.0748,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3027
+          },
+          "Electronics": {
+            "n_rows": 2926,
+            "wape": 0.5551,
+            "mae": 1053.1266,
+            "rmse": 1335.8989,
+            "bias": 0.0815,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3124
+          },
+          "Furniture": {
+            "n_rows": 2394,
+            "wape": 0.5341,
+            "mae": 1017.4254,
+            "rmse": 1297.8765,
+            "bias": 0.0811,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2982
+          },
+          "Groceries": {
+            "n_rows": 3192,
+            "wape": 0.5434,
+            "mae": 1013.8138,
+            "rmse": 1288.4734,
+            "bias": 0.0824,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2929
+          },
+          "Toys": {
+            "n_rows": 2261,
+            "wape": 0.5552,
+            "mae": 1097.9165,
+            "rmse": 1394.7264,
+            "bias": 0.0787,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3087
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 4389,
+            "wape": 0.5406,
+            "mae": 1107.6563,
+            "rmse": 1403.0328,
+            "bias": 0.0782,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3071
+          },
+          "low": {
+            "n_rows": 4522,
+            "wape": 0.5456,
+            "mae": 957.4488,
+            "rmse": 1224.058,
+            "bias": 0.0798,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3162
+          },
+          "medium": {
+            "n_rows": 4389,
+            "wape": 0.557,
+            "mae": 1066.0705,
+            "rmse": 1347.5938,
+            "bias": 0.0818,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2843
+          }
+        }
+      },
+      {
+        "model_id": "project_backtest_sarima",
+        "horizon": 14,
+        "accuracy_pct": -248.16,
+        "runtime_ms": 3789.81,
+        "n_rows": 13300,
+        "wape": 3.4816,
+        "mae": 6630.2649,
+        "rmse": 19528.5396,
+        "bias": 3.1112,
+        "interval_coverage": null,
+        "trend_accuracy": 0.2925,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2527,
+            "wape": 1.8421,
+            "mae": 3491.2481,
+            "rmse": 7051.9547,
+            "bias": 1.3268,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2881
+          },
+          "Electronics": {
+            "n_rows": 2926,
+            "wape": 2.8616,
+            "mae": 5429.3263,
+            "rmse": 10300.2578,
+            "bias": 2.5172,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3131
+          },
+          "Furniture": {
+            "n_rows": 2394,
+            "wape": 2.4976,
+            "mae": 4758.064,
+            "rmse": 8473.9946,
+            "bias": 2.1195,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2761
+          },
+          "Groceries": {
+            "n_rows": 3192,
+            "wape": 6.61,
+            "mae": 12332.5809,
+            "rmse": 36455.8964,
+            "bias": 6.3105,
+            "interval_coverage": null,
+            "trend_accuracy": 0.291
+          },
+          "Toys": {
+            "n_rows": 2261,
+            "wape": 2.8442,
+            "mae": 5624.7354,
+            "rmse": 9905.6912,
+            "bias": 2.5103,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2901
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 4389,
+            "wape": 2.5528,
+            "mae": 5230.4398,
+            "rmse": 9599.7355,
+            "bias": 2.1989,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2944
+          },
+          "low": {
+            "n_rows": 4522,
+            "wape": 4.4785,
+            "mae": 7858.7324,
+            "rmse": 28133.2668,
+            "bias": 4.1377,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3074
+          },
+          "medium": {
+            "n_rows": 4389,
+            "wape": 3.5342,
+            "mae": 6764.3961,
+            "rmse": 15748.9103,
+            "bias": 3.1182,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2752
+          }
+        }
+      },
+      {
+        "model_id": "project_app_sarima",
+        "horizon": 14,
+        "accuracy_pct": -104899518.92,
+        "runtime_ms": 4184.06,
+        "n_rows": 13300,
+        "wape": 1048996.1892,
+        "mae": 1997686014.1177,
+        "rmse": 22845843384.2056,
+        "bias": 1048995.4861,
+        "interval_coverage": null,
+        "trend_accuracy": 0.2922,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2527,
+            "wape": 4974060.8504,
+            "mae": 9426946612.2451,
+            "rmse": 52332787605.4419,
+            "bias": 4974059.7141,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2814
+          },
+          "Electronics": {
+            "n_rows": 2926,
+            "wape": 24426.5994,
+            "mae": 46345259.0571,
+            "rmse": 202274939.5104,
+            "bias": 24426.0843,
+            "interval_coverage": null,
+            "trend_accuracy": 0.3079
+          },
+          "Furniture": {
+            "n_rows": 2394,
+            "wape": 150934.6689,
+            "mae": 287534002.3583,
+            "rmse": 1544177481.2729,
+            "bias": 150934.0286,
+            "interval_coverage": null,
+            "trend_accuracy": 0.279
+          },
+          "Groceries": {
+            "n_rows": 3192,
+            "wape": 265533.3407,
+            "mae": 495420244.5342,
+            "rmse": 2074242119.9141,
+            "bias": 265532.6993,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2935
+          },
+          "Toys": {
+            "n_rows": 2261,
+            "wape": 76484.3794,
+            "mae": 151254245.211,
+            "rmse": 785272716.041,
+            "bias": 76483.7602,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2959
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 4389,
+            "wape": 38791.6999,
+            "mae": 79480057.9864,
+            "rmse": 563708471.0549,
+            "bias": 38791.0637,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2928
+          },
+          "low": {
+            "n_rows": 4522,
+            "wape": 177661.2164,
+            "mae": 311757136.662,
+            "rmse": 1335789444.9877,
+            "bias": 177660.5834,
+            "interval_coverage": null,
+            "trend_accuracy": 0.305
+          },
+          "medium": {
+            "n_rows": 4389,
+            "wape": 2953466.459,
+            "mae": 5652909601.5671,
+            "rmse": 39742391052.8141,
+            "bias": 2953465.6179,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2784
+          }
+        }
+      }
+    ],
+    "30": [
+      {
+        "model_id": "project_app_linear_regression",
+        "horizon": 30,
+        "accuracy_pct": 87.54,
+        "runtime_ms": 1006.8,
+        "n_rows": 11700,
+        "wape": 0.1246,
+        "mae": 509.0779,
+        "rmse": 643.4344,
+        "bias": -0.0035,
+        "interval_coverage": null,
+        "trend_accuracy": 0.6251,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2223,
+            "wape": 0.1205,
+            "mae": 488.097,
+            "rmse": 619.0004,
+            "bias": 0.0025,
+            "interval_coverage": null,
+            "trend_accuracy": 0.6406
+          },
+          "Electronics": {
+            "n_rows": 2574,
+            "wape": 0.1333,
+            "mae": 543.0707,
+            "rmse": 688.5253,
+            "bias": -0.0077,
+            "interval_coverage": null,
+            "trend_accuracy": 0.6177
+          },
+          "Furniture": {
+            "n_rows": 2106,
+            "wape": 0.1318,
+            "mae": 538.185,
+            "rmse": 666.3931,
+            "bias": 0.0039,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5912
+          },
+          "Groceries": {
+            "n_rows": 2808,
+            "wape": 0.1172,
+            "mae": 470.1019,
+            "rmse": 589.3924,
+            "bias": 0.0211,
+            "interval_coverage": null,
+            "trend_accuracy": 0.6353
+          },
+          "Toys": {
+            "n_rows": 1989,
+            "wape": 0.1203,
+            "mae": 512.7421,
+            "rmse": 658.0094,
+            "bias": -0.045,
+            "interval_coverage": null,
+            "trend_accuracy": 0.639
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 3861,
+            "wape": 0.1214,
+            "mae": 533.51,
+            "rmse": 699.5318,
+            "bias": -0.042,
+            "interval_coverage": null,
+            "trend_accuracy": 0.6472
+          },
+          "low": {
+            "n_rows": 3978,
+            "wape": 0.135,
+            "mae": 510.7432,
+            "rmse": 626.8236,
+            "bias": 0.0293,
+            "interval_coverage": null,
+            "trend_accuracy": 0.6001
+          },
+          "medium": {
+            "n_rows": 3861,
+            "wape": 0.118,
+            "mae": 482.93,
+            "rmse": 600.3418,
+            "bias": 0.0065,
+            "interval_coverage": null,
+            "trend_accuracy": 0.6289
+          }
+        }
+      },
+      {
+        "model_id": "project_intelligence_hybrid",
+        "horizon": 30,
+        "accuracy_pct": 84.41,
+        "runtime_ms": 10432.18,
+        "n_rows": 11700,
+        "wape": 0.1559,
+        "mae": 637.2792,
+        "rmse": 799.0932,
+        "bias": 0.0408,
+        "interval_coverage": null,
+        "trend_accuracy": 0.5564,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2223,
+            "wape": 0.1579,
+            "mae": 639.3415,
+            "rmse": 782.811,
+            "bias": 0.0635,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5664
+          },
+          "Electronics": {
+            "n_rows": 2574,
+            "wape": 0.1547,
+            "mae": 630.5077,
+            "rmse": 792.0216,
+            "bias": 0.0126,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5839
+          },
+          "Furniture": {
+            "n_rows": 2106,
+            "wape": 0.1508,
+            "mae": 615.6051,
+            "rmse": 788.8788,
+            "bias": 0.0243,
+            "interval_coverage": null,
+            "trend_accuracy": 0.547
+          },
+          "Groceries": {
+            "n_rows": 2808,
+            "wape": 0.1677,
+            "mae": 672.3605,
+            "rmse": 844.8353,
+            "bias": 0.0897,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5256
+          },
+          "Toys": {
+            "n_rows": 1989,
+            "wape": 0.1449,
+            "mae": 617.1601,
+            "rmse": 770.0078,
+            "bias": 0.0035,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5631
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 3861,
+            "wape": 0.1489,
+            "mae": 654.3257,
+            "rmse": 815.013,
+            "bias": 0.0079,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5734
+          },
+          "low": {
+            "n_rows": 3978,
+            "wape": 0.1624,
+            "mae": 614.387,
+            "rmse": 782.4482,
+            "bias": 0.0658,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5591
+          },
+          "medium": {
+            "n_rows": 3861,
+            "wape": 0.1573,
+            "mae": 643.8186,
+            "rmse": 799.985,
+            "bias": 0.0524,
+            "interval_coverage": null,
+            "trend_accuracy": 0.5366
+          }
+        }
+      },
+      {
+        "model_id": "project_app_holt_winters",
+        "horizon": 30,
+        "accuracy_pct": 28.3,
+        "runtime_ms": 1801.75,
+        "n_rows": 11700,
+        "wape": 0.717,
+        "mae": 2930.7143,
+        "rmse": 3766.1575,
+        "bias": 0.1442,
+        "interval_coverage": null,
+        "trend_accuracy": 0.2694,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2223,
+            "wape": 0.7182,
+            "mae": 2908.3538,
+            "rmse": 3728.3467,
+            "bias": 0.1518,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2717
+          },
+          "Electronics": {
+            "n_rows": 2574,
+            "wape": 0.7272,
+            "mae": 2962.9525,
+            "rmse": 3788.738,
+            "bias": 0.1458,
+            "interval_coverage": null,
+            "trend_accuracy": 0.272
+          },
+          "Furniture": {
+            "n_rows": 2106,
+            "wape": 0.7041,
+            "mae": 2874.3092,
+            "rmse": 3697.1448,
+            "bias": 0.1407,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2787
+          },
+          "Groceries": {
+            "n_rows": 2808,
+            "wape": 0.7053,
+            "mae": 2828.1139,
+            "rmse": 3634.3011,
+            "bias": 0.1348,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2561
+          },
+          "Toys": {
+            "n_rows": 1989,
+            "wape": 0.7319,
+            "mae": 3118.5563,
+            "rmse": 4025.2757,
+            "bias": 0.1499,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2725
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 3861,
+            "wape": 0.7129,
+            "mae": 3133.1922,
+            "rmse": 4016.7499,
+            "bias": 0.1524,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2745
+          },
+          "low": {
+            "n_rows": 3978,
+            "wape": 0.7266,
+            "mae": 2749.1691,
+            "rmse": 3522.5674,
+            "bias": 0.136,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2733
+          },
+          "medium": {
+            "n_rows": 3861,
+            "wape": 0.7123,
+            "mae": 2915.2831,
+            "rmse": 3750.049,
+            "bias": 0.1431,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2603
+          }
+        }
+      },
+      {
+        "model_id": "project_backtest_sarima",
+        "horizon": 30,
+        "accuracy_pct": -262.74,
+        "runtime_ms": 3420.85,
+        "n_rows": 11700,
+        "wape": 3.6274,
+        "mae": 14826.1566,
+        "rmse": 47036.4739,
+        "bias": 3.2586,
+        "interval_coverage": null,
+        "trend_accuracy": 0.2561,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2223,
+            "wape": 1.938,
+            "mae": 7848.3981,
+            "rmse": 16157.4018,
+            "bias": 1.436,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2416
+          },
+          "Electronics": {
+            "n_rows": 2574,
+            "wape": 2.7835,
+            "mae": 11342.1092,
+            "rmse": 21201.5803,
+            "bias": 2.4379,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2696
+          },
+          "Furniture": {
+            "n_rows": 2106,
+            "wape": 2.5494,
+            "mae": 10406.6923,
+            "rmse": 18662.5938,
+            "bias": 2.1688,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2593
+          },
+          "Groceries": {
+            "n_rows": 2808,
+            "wape": 7.2284,
+            "mae": 28983.9753,
+            "rmse": 89631.6009,
+            "bias": 6.9265,
+            "interval_coverage": null,
+            "trend_accuracy": 0.245
+          },
+          "Toys": {
+            "n_rows": 1989,
+            "wape": 2.7755,
+            "mae": 11825.519,
+            "rmse": 20740.1658,
+            "bias": 2.4428,
+            "interval_coverage": null,
+            "trend_accuracy": 0.267
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 3861,
+            "wape": 2.6131,
+            "mae": 11483.6578,
+            "rmse": 21091.1252,
+            "bias": 2.2639,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2608
+          },
+          "low": {
+            "n_rows": 3978,
+            "wape": 4.5984,
+            "mae": 17397.7455,
+            "rmse": 69229.2754,
+            "bias": 4.2019,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2672
+          },
+          "medium": {
+            "n_rows": 3861,
+            "wape": 3.7916,
+            "mae": 15519.1395,
+            "rmse": 36353.4279,
+            "bias": 3.4283,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2398
+          }
+        }
+      },
+      {
+        "model_id": "project_app_sarima",
+        "horizon": 30,
+        "accuracy_pct": -6.775999630377896e+17,
+        "runtime_ms": 3389.75,
+        "n_rows": 11700,
+        "wape": 6775999630377897.0,
+        "mae": 2.7695509843604378e+19,
+        "rmse": 3.529434618104304e+20,
+        "bias": 6775999630377897.0,
+        "interval_coverage": null,
+        "trend_accuracy": 0.2391,
+        "per_category": {
+          "Clothing": {
+            "n_rows": 2223,
+            "wape": 3.5983546042847932e+16,
+            "mae": 1.4572152882748945e+20,
+            "rmse": 8.097078213082517e+20,
+            "bias": 3.5983546042847932e+16,
+            "interval_coverage": null,
+            "trend_accuracy": 0.202
+          },
+          "Electronics": {
+            "n_rows": 2574,
+            "wape": 33018311444.8731,
+            "mae": 134540511522812.84,
+            "rmse": 541479143733705.5,
+            "bias": 33018311444.2903,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2517
+          },
+          "Furniture": {
+            "n_rows": 2106,
+            "wape": 2599825178926.807,
+            "mae": 1.0612599891264886e+16,
+            "rmse": 5.620590398947663e+16,
+            "bias": 2599825178926.086,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2431
+          },
+          "Groceries": {
+            "n_rows": 2808,
+            "wape": 6690135982174.016,
+            "mae": 2.682560859840788e+16,
+            "rmse": 1.1267715311832261e+17,
+            "bias": 6690135982173.292,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2422
+          },
+          "Toys": {
+            "n_rows": 1989,
+            "wape": 57093050762.9299,
+            "mae": 243255439974388.84,
+            "rmse": 1283799023287549.0,
+            "bias": 57093050762.2642,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2554
+          }
+        },
+        "per_volume_bucket": {
+          "high": {
+            "n_rows": 3861,
+            "wape": 31009870506.0652,
+            "mae": 136278808855594.17,
+            "rmse": 923186945651238.0,
+            "bias": 31009870505.3668,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2536
+          },
+          "low": {
+            "n_rows": 3978,
+            "wape": 1813153694471.0818,
+            "mae": 6859925136744911.0,
+            "rmse": 4.1895845764889944e+16,
+            "bias": 1813153694470.2407,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2426
+          },
+          "medium": {
+            "n_rows": 3861,
+            "wape": 2.0503050406488156e+16,
+            "mae": 8.391858332439686e+19,
+            "rmse": 6.143957036960653e+20,
+            "bias": 2.0503050406488156e+16,
+            "interval_coverage": null,
+            "trend_accuracy": 0.2209
+          }
+        }
+      }
+    ]
+  }
+}

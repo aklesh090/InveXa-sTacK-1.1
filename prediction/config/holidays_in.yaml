@@ -1,0 +1,135 @@
+# Configurable Indian festival & holiday calendar (2022-2027)
+# Dates for lunar festivals (Diwali, Eid, Holi) are approximate calendar dates per year.
+
+holidays:
+  - date: "2022-01-26"
+    name: "Republic Day"
+    is_festival_season: false
+  - date: "2022-03-18"
+    name: "Holi"
+    is_festival_season: true
+  - date: "2022-05-03"
+    name: "Eid al-Fitr"
+    is_festival_season: true
+  - date: "2022-08-15"
+    name: "Independence Day"
+    is_festival_season: false
+  - date: "2022-10-05"
+    name: "Dussehra"
+    is_festival_season: true
+  - date: "2022-10-24"
+    name: "Diwali"
+    is_festival_season: true
+  - date: "2022-12-25"
+    name: "Christmas"
+    is_festival_season: true
+
+  - date: "2023-01-26"
+    name: "Republic Day"
+    is_festival_season: false
+  - date: "2023-03-08"
+    name: "Holi"
+    is_festival_season: true
+  - date: "2023-04-22"
+    name: "Eid al-Fitr"
+    is_festival_season: true
+  - date: "2023-08-15"
+    name: "Independence Day"
+    is_festival_season: false
+  - date: "2023-10-24"
+    name: "Dussehra"
+    is_festival_season: true
+  - date: "2023-11-12"
+    name: "Diwali"
+    is_festival_season: true
+  - date: "2023-12-25"
+    name: "Christmas"
+    is_festival_season: true
+
+  - date: "2024-01-26"
+    name: "Republic Day"
+    is_festival_season: false
+  - date: "2024-03-25"
+    name: "Holi"
+    is_festival_season: true
+  - date: "2024-04-11"
+    name: "Eid al-Fitr"
+    is_festival_season: true
+  - date: "2024-08-15"
+    name: "Independence Day"
+    is_festival_season: false
+  - date: "2024-10-12"
+    name: "Dussehra"
+    is_festival_season: true
+  - date: "2024-11-01"
+    name: "Diwali"
+    is_festival_season: true
+  - date: "2024-12-25"
+    name: "Christmas"
+    is_festival_season: true
+
+  - date: "2025-01-26"
+    name: "Republic Day"
+    is_festival_season: false
+  - date: "2025-03-14"
+    name: "Holi"
+    is_festival_season: true
+  - date: "2025-03-31"
+    name: "Eid al-Fitr"
+    is_festival_season: true
+  - date: "2025-08-15"
+    name: "Independence Day"
+    is_festival_season: false
+  - date: "2025-10-02"
+    name: "Dussehra"
+    is_festival_season: true
+  - date: "2025-10-20"
+    name: "Diwali"
+    is_festival_season: true
+  - date: "2025-12-25"
+    name: "Christmas"
+    is_festival_season: true
+
+  - date: "2026-01-26"
+    name: "Republic Day"
+    is_festival_season: false
+  - date: "2026-03-04"
+    name: "Holi"
+    is_festival_season: true
+  - date: "2026-03-21"
+    name: "Eid al-Fitr"
+    is_festival_season: true
+  - date: "2026-08-15"
+    name: "Independence Day"
+    is_festival_season: false
+  - date: "2026-10-20"
+    name: "Dussehra"
+    is_festival_season: true
+  - date: "2026-11-08"
+    name: "Diwali"
+    is_festival_season: true
+  - date: "2026-12-25"
+    name: "Christmas"
+    is_festival_season: true
+
+  - date: "2027-01-26"
+    name: "Republic Day"
+    is_festival_season: false
+  - date: "2027-03-22"
+    name: "Holi"
+    is_festival_season: true
+  - date: "2027-03-10"
+    name: "Eid al-Fitr"
+    is_festival_season: true
+  - date: "2027-08-15"
+    name: "Independence Day"
+    is_festival_season: false
+  - date: "2027-10-09"
+    name: "Dussehra"
+    is_festival_season: true
+  - date: "2027-10-29"
+    name: "Diwali"
+    is_festival_season: true
+  - date: "2027-12-25"
+    name: "Christmas"
+    is_festival_season: true

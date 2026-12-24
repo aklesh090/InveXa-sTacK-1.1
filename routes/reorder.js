@@ -84,7 +84,7 @@ ${req.user?.storeName || 'InveXa sTacK'} Inventory System
 // GET /api/reorder - List reorder logs
 router.get('/', roleCheck('manager', 'admin', 'owner'), async (req, res) => {
     try {
-        const logs = await req.models.ReorderLog.find().sort({ createdAt: -1 }).limit(50);
+        const logs = await req.models.ReorderLog.find().sort({ createdAt: -1 }).limit(50).lean();
         res.json(logs);
     } catch (err) {
         res.status(500).json({ error: err.message });
